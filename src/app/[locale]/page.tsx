@@ -83,10 +83,71 @@ async function fetchFromTmdb(endpoint: string, params: Record<string, string> = 
   }
 }
 
+async function fetchExternalRail(source: 'anilist' | 'tvmaze') {
+  const cacheKey = `server:ext:${source}`;
+  const cached = tmdbCache.get(cacheKey);
+  if (cached) {
+    try { return JSON.parse(cached); } catch {}
+  }
+  try {
+    if (source === 'anilist') {
+      const query = `query { Page(page: 1, perPage: 18) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { id title { english romaji } coverImage { extraLarge large } averageScore seasonYear format } } }`;
+      const res = await fetch('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query }),
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      const items = (json?.data?.Page?.media || []).map((m: any) => {
+        const title = m.title?.english || m.title?.romaji || `Anime #${m.id}`;
+        return {
+          id: `al-${m.id}`,
+          title,
+          poster_path: m.coverImage?.extraLarge || m.coverImage?.large || '',
+          vote_average: m.averageScore ? Number((m.averageScore / 10).toFixed(1)) : 0,
+          year: m.seasonYear ? String(m.seasonYear) : '',
+          type: m.format === 'MOVIE' ? 'movie' : 'anime',
+          hrefOverride: `/watch/al-${m.id}?s=1&e=1&type=anime&title=${encodeURIComponent(title)}`,
+          extraBadge: 'AniList',
+        };
+      });
+      if (items.length > 0) tmdbCache.set(cacheKey, JSON.stringify(items), 30 * 60 * 1000);
+      return items;
+    } else {
+      const res = await fetch('https://api.tvmaze.com/shows?page=0', {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!res.ok) return [];
+      const list = await res.json();
+      const items = (Array.isArray(list) ? list : [])
+        .filter((s: any) => s?.image?.medium && (s?.rating?.average || 0) >= 7.8)
+        .sort((a: any, b: any) => (b.weight || 0) - (a.weight || 0))
+        .slice(0, 18)
+        .map((show: any) => ({
+          id: `tvmaze-${show.id}`,
+          title: show.name || `Show #${show.id}`,
+          poster_path: show.image?.original || show.image?.medium || '',
+          vote_average: show.rating?.average || 0,
+          year: (show.premiered || '').slice(0, 4),
+          type: 'tv',
+          hrefOverride: `/watch/tvmaze-${show.id}?s=1&e=1&type=tv&title=${encodeURIComponent(show.name || '')}`,
+          extraBadge: 'TVMaze',
+        }));
+      if (items.length > 0) tmdbCache.set(cacheKey, JSON.stringify(items), 30 * 60 * 1000);
+      return items;
+    }
+  } catch {
+    return [];
+  }
+}
+
 export default async function Home(props: { params: Promise<{ locale?: string }> }) {
   const { locale = 'en' } = (await props.params) || {};
 
-  // Query actual trending/latest lists
+  // Query actual trending/latest lists across TMDB + AniList + TVMaze in parallel
   const [
     trendingMovies,
     trendingTv,
@@ -94,30 +155,84 @@ export default async function Home(props: { params: Promise<{ locale?: string }>
     nowPlaying,
     anime,
     bollywood,
+    southIndian,
+    hindiWeb,
+    hindiSerials,
     kdrama,
-    action
+    cdrama,
+    turkishThai,
+    donghua,
+    cartoons,
+    documentaries,
+    worldCinema,
+    action,
+    anilistHot,
+    tvmazePicks,
   ] = await Promise.all([
     fetchFromTmdb('/trending/movie/week'),
     fetchFromTmdb('/trending/tv/week'),
     fetchFromTmdb('/movie/top_rated'),
     fetchFromTmdb('/movie/now_playing'),
     fetchFromTmdb('/discover/tv', {
-      'with_genres': '16',
-      'with_original_language': 'ja',
-      'sort_by': 'popularity.desc'
+      with_genres: '16',
+      with_original_language: 'ja',
+      sort_by: 'popularity.desc',
     }),
     fetchFromTmdb('/discover/movie', {
-      'with_original_language': 'hi',
-      'sort_by': 'popularity.desc'
+      with_original_language: 'hi',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/movie', {
+      with_original_language: 'ta|te|ml|kn',
+      sort_by: 'popularity.desc',
     }),
     fetchFromTmdb('/discover/tv', {
-      'with_original_language': 'ko',
-      'sort_by': 'popularity.desc'
+      with_original_language: 'hi',
+      without_genres: '10766',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/tv', {
+      with_original_language: 'hi',
+      with_genres: '10766',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/tv', {
+      with_original_language: 'ko',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/tv', {
+      with_original_language: 'zh',
+      without_genres: '16',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/tv', {
+      with_original_language: 'tr|th',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/tv', {
+      with_genres: '16',
+      with_original_language: 'zh',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/tv', {
+      with_genres: '16',
+      with_original_language: 'en',
+      sort_by: 'popularity.desc',
     }),
     fetchFromTmdb('/discover/movie', {
-      'with_genres': '28,12',
-      'sort_by': 'popularity.desc'
-    })
+      with_genres: '99',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/movie', {
+      with_original_language: 'fr|es|de|it',
+      sort_by: 'popularity.desc',
+    }),
+    fetchFromTmdb('/discover/movie', {
+      with_genres: '28,12',
+      sort_by: 'popularity.desc',
+    }),
+    fetchExternalRail('anilist'),
+    fetchExternalRail('tvmaze'),
   ]);
 
   const getList = (apiResult: { results?: unknown[] } | null, fallback: unknown[] = []) => {
@@ -130,7 +245,16 @@ export default async function Home(props: { params: Promise<{ locale?: string }>
   const nowPlayingList = getList(nowPlaying, []);
   const animeList = getList(anime, []);
   const bollywoodList = getList(bollywood, []);
+  const southIndianList = getList(southIndian, []);
+  const hindiWebList = getList(hindiWeb, []);
+  const hindiSerialsList = getList(hindiSerials, []);
   const kdramaList = getList(kdrama, []);
+  const cdramaList = getList(cdrama, []);
+  const turkishThaiList = getList(turkishThai, []);
+  const donghuaList = getList(donghua, []);
+  const cartoonsList = getList(cartoons, []);
+  const docList = getList(documentaries, []);
+  const worldList = getList(worldCinema, []);
   const actionList = getList(action, []);
 
   // Mix trending movies + TV shows for the hero slider
@@ -332,6 +456,248 @@ export default async function Home(props: { params: Promise<{ locale?: string }>
             />
           ))}
         </CarouselRow>
+
+        {/* ── 11. South Indian Cinema ── */}
+        {southIndianList.length > 0 && (
+          <CarouselRow
+            title="South Indian Blockbusters"
+            seeMoreHref={`/${locale}/movies`}
+            exploreHref={`/${locale}/explore?type=south-indian`}
+          >
+            {southIndianList.map((movie) => (
+              <PosterCard
+                key={movie.id}
+                id={movie.id}
+                title={movie.title ?? ''}
+                posterPath={movie.poster_path ?? ''}
+                rating={movie.vote_average}
+                year={movie.release_date ? movie.release_date.split('-')[0] : ''}
+                type="movie"
+                extraBadge="SOUTH"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 12. Hindi Web Series & OTT ── */}
+        {hindiWebList.length > 0 && (
+          <CarouselRow
+            title="Hindi Web Series & OTT"
+            seeMoreHref={`/${locale}/tv`}
+            exploreHref={`/${locale}/explore?type=hindi-web-series`}
+          >
+            {hindiWebList.map((show) => (
+              <PosterCard
+                key={show.id}
+                id={show.id}
+                title={show.name ?? show.title ?? ''}
+                posterPath={show.poster_path ?? ''}
+                rating={show.vote_average}
+                year={show.first_air_date ? show.first_air_date.split('-')[0] : ''}
+                type="tv"
+                extraBadge="HINDI OTT"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 13. Hindi Serials & Indian TV ── */}
+        {hindiSerialsList.length > 0 && (
+          <CarouselRow
+            title="Hindi Serials & Indian TV"
+            seeMoreHref={`/${locale}/tv`}
+            exploreHref={`/${locale}/explore?type=hindi-serials`}
+          >
+            {hindiSerialsList.map((show) => (
+              <PosterCard
+                key={show.id}
+                id={show.id}
+                title={show.name ?? show.title ?? ''}
+                posterPath={show.poster_path ?? ''}
+                rating={show.vote_average}
+                year={show.first_air_date ? show.first_air_date.split('-')[0] : ''}
+                type="tv"
+                extraBadge="SERIAL"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 14. C-Drama & Chinese Series ── */}
+        {cdramaList.length > 0 && (
+          <CarouselRow
+            title="C-Drama & Chinese Series"
+            seeMoreHref={`/${locale}/k-drama`}
+            exploreHref={`/${locale}/explore?type=cdrama`}
+          >
+            {cdramaList.map((show) => (
+              <PosterCard
+                key={show.id}
+                id={show.id}
+                title={show.name ?? show.title ?? ''}
+                posterPath={show.poster_path ?? ''}
+                rating={show.vote_average}
+                year={show.first_air_date ? show.first_air_date.split('-')[0] : ''}
+                type="tv"
+                extraBadge="C-DRAMA"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 15. Turkish & Thai Dramas ── */}
+        {turkishThaiList.length > 0 && (
+          <CarouselRow
+            title="Turkish & Thai Dramas"
+            seeMoreHref={`/${locale}/k-drama`}
+            exploreHref={`/${locale}/explore?type=turkish-dramas`}
+          >
+            {turkishThaiList.map((show) => (
+              <PosterCard
+                key={show.id}
+                id={show.id}
+                title={show.name ?? show.title ?? ''}
+                posterPath={show.poster_path ?? ''}
+                rating={show.vote_average}
+                year={show.first_air_date ? show.first_air_date.split('-')[0] : ''}
+                type="tv"
+                extraBadge="DRAMA"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 16. Donghua (Chinese Animation) ── */}
+        {donghuaList.length > 0 && (
+          <CarouselRow
+            title="Donghua & Chinese Animation"
+            seeMoreHref={`/${locale}/anime`}
+            exploreHref={`/${locale}/explore?type=donghua`}
+          >
+            {donghuaList.map((show) => (
+              <PosterCard
+                key={show.id}
+                id={show.id}
+                title={show.name ?? ''}
+                posterPath={show.poster_path ?? ''}
+                rating={show.vote_average}
+                year={show.first_air_date ? show.first_air_date.split('-')[0] : ''}
+                type="anime"
+                extraBadge="DONGHUA"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 17. Cartoons & Western Animation ── */}
+        {cartoonsList.length > 0 && (
+          <CarouselRow
+            title="Cartoons & Animation"
+            seeMoreHref={`/${locale}/explore?type=animation`}
+            exploreHref={`/${locale}/explore?type=animation`}
+          >
+            {cartoonsList.map((show) => (
+              <PosterCard
+                key={show.id}
+                id={show.id}
+                title={show.name ?? ''}
+                posterPath={show.poster_path ?? ''}
+                rating={show.vote_average}
+                year={show.first_air_date ? show.first_air_date.split('-')[0] : ''}
+                type="tv"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 18. Documentaries & Real Stories ── */}
+        {docList.length > 0 && (
+          <CarouselRow
+            title="Documentaries"
+            seeMoreHref={`/${locale}/explore?type=documentary`}
+            exploreHref={`/${locale}/explore?type=documentary`}
+          >
+            {docList.map((movie) => (
+              <PosterCard
+                key={movie.id}
+                id={movie.id}
+                title={movie.title ?? ''}
+                posterPath={movie.poster_path ?? ''}
+                rating={movie.vote_average}
+                year={movie.release_date ? movie.release_date.split('-')[0] : ''}
+                type="movie"
+                extraBadge="DOC"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 19. World Cinema ── */}
+        {worldList.length > 0 && (
+          <CarouselRow
+            title="World Cinema"
+            seeMoreHref={`/${locale}/movies`}
+            exploreHref={`/${locale}/explore?type=movie`}
+          >
+            {worldList.map((movie) => (
+              <PosterCard
+                key={movie.id}
+                id={movie.id}
+                title={movie.title ?? ''}
+                posterPath={movie.poster_path ?? ''}
+                rating={movie.vote_average}
+                year={movie.release_date ? movie.release_date.split('-')[0] : ''}
+                type="movie"
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 20. AniList Hot Anime (Multi-API) ── */}
+        {Array.isArray(anilistHot) && anilistHot.length > 0 && (
+          <CarouselRow
+            title="AniList Trending Anime"
+            seeMoreHref={`/${locale}/anime`}
+            exploreHref={`/${locale}/explore?type=anilist-trending`}
+          >
+            {anilistHot.map((item: any) => (
+              <PosterCard
+                key={item.id}
+                id={item.id}
+                title={item.title}
+                posterPath={item.poster_path}
+                rating={item.vote_average}
+                year={item.year}
+                type={item.type}
+                hrefOverride={item.hrefOverride}
+                extraBadge={item.extraBadge}
+              />
+            ))}
+          </CarouselRow>
+        )}
+
+        {/* ── 21. TVMaze Global Broadcast Picks (Multi-API) ── */}
+        {Array.isArray(tvmazePicks) && tvmazePicks.length > 0 && (
+          <CarouselRow
+            title="TVMaze Global Broadcast Picks"
+            seeMoreHref={`/${locale}/tv`}
+            exploreHref={`/${locale}/explore?type=tvmaze-shows`}
+          >
+            {tvmazePicks.map((item: any) => (
+              <PosterCard
+                key={item.id}
+                id={item.id}
+                title={item.title}
+                posterPath={item.poster_path}
+                rating={item.vote_average}
+                year={item.year}
+                type="tv"
+                hrefOverride={item.hrefOverride}
+                extraBadge={item.extraBadge}
+              />
+            ))}
+          </CarouselRow>
+        )}
       </div>
     </main>
   );

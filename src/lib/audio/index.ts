@@ -131,10 +131,10 @@ export function getContentAudioAvailability(
     providers: {
       en: hasEnglishDub
         ? isAnime
-          ? ['vidsrc-su-anime']
-          : ['nova', 'vidlink', 'vidsrc-su', 'vidsrc-pm']
+          ? ['nextgen-anime', 'vidlink-anime', 'vidrock-anime']
+          : ['vidrock', 'nova', 'vidsrc-pm', 'vidlink', 'vidzee']
         : [],
-      hi: hasHindiDub ? ['nova'] : [],
+      hi: hasHindiDub ? ['vidrock', 'nova', 'vidsrc-pm', 'vidlink'] : [],
     },
   };
 
@@ -213,10 +213,10 @@ export async function getContentAudioAvailabilityAsync(
     providers: {
       en: hasEnglishDub
         ? isAnime
-          ? ['vidsrc-su-anime']
-          : ['nova', 'vidlink', 'vidsrc-su', 'vidsrc-pm']
+          ? ['nextgen-anime', 'vidlink-anime', 'vidrock-anime']
+          : ['vidrock', 'nova', 'vidsrc-pm', 'vidlink', 'vidzee']
         : [],
-      hi: hasHindiDub ? ['nova'] : [],
+      hi: hasHindiDub ? ['vidrock', 'nova', 'vidsrc-pm', 'vidlink'] : [],
     },
   };
 
@@ -554,7 +554,7 @@ export function getEpisodeAudioTracks(params: GetEpisodeAudioTracksParams): Epis
       languageCode: 'hi',
       type: 'dub',
       label: isAnime ? '🇮🇳 Hindi (DUB)' : '🇮🇳 Hindi (DUB)',
-      provider: 'screenscape',
+      provider: isAnime ? 'vidrock-anime' : 'vidrock',
       available: hasHindiDub,
       isOriginal: isOriginalHindi,
       evidenceLevel: isOriginalHindi

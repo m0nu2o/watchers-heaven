@@ -5,7 +5,7 @@ import { apiRateLimiter } from '@/lib/rate-limiter';
 
 const TMDB_DEFAULT_BASE_URL = 'https://api.tmdb.org/3';
 // Adaptive preferred host for rapid failover
-let activeTmdbHost = 'api.themoviedb.org';
+let activeTmdbHost = 'api.tmdb.org';
 
 async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();

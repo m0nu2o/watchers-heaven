@@ -12,12 +12,16 @@ const nextConfig: NextConfig = {
     unoptimized: true,
     remotePatterns: [
       { protocol: 'https', hostname: 'image.tmdb.org' },
+      { protocol: 'https', hostname: 's4.anilist.co' },
+      { protocol: 'https', hostname: '**.anilist.co' },
+      { protocol: 'https', hostname: 'cdn.myanimelist.net' },
+      { protocol: 'https', hostname: 'static.tvmaze.com' },
     ],
   },
   async headers() {
     return [
       {
-        source: '/(.*)',
+        source: '/((?!api/embed-shield).*)',
         headers: [
           // Block our page from being embedded elsewhere (CSRF protection)
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },

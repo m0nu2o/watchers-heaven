@@ -13,7 +13,7 @@ import {
 } from '@/lib/classification';
 
 interface MediaItem {
-  id: number;
+  id: number | string;
   title?: string;
   name?: string;
   poster_path?: string;
@@ -24,6 +24,9 @@ interface MediaItem {
   original_language?: string;
   genre_ids?: number[];
   origin_country?: string[];
+  hrefOverride?: string;
+  extraBadge?: string;
+  year?: string;
 }
 
 const CATEGORIES = [
@@ -33,11 +36,22 @@ const CATEGORIES = [
   { id: 'anime', label: 'Anime Series' },
   { id: 'donghua', label: 'Donghua' },
   { id: 'anime-movie', label: 'Anime Movies' },
-  { id: 'animation', label: 'Animation & Cartoons' },
+  { id: 'animation', label: 'Cartoons & Animation' },
+  { id: 'hindi-web-series', label: 'Hindi Web Series' },
+  { id: 'hindi-serials', label: 'Hindi Serials' },
+  { id: 'bollywood', label: 'Bollywood' },
+  { id: 'south-indian', label: 'South Indian' },
+  { id: 'hollywood', label: 'Hollywood' },
   { id: 'kdrama', label: 'K-Drama' },
   { id: 'cdrama', label: 'C-Drama' },
-  { id: 'bollywood', label: 'Bollywood' },
-  { id: 'hollywood', label: 'Hollywood' },
+  { id: 'turkish-dramas', label: 'Turkish Dramas' },
+  { id: 'thai-dramas', label: 'Thai Dramas' },
+  { id: 'pakistani-dramas', label: 'Pakistani Dramas' },
+  { id: 'documentary', label: 'Documentaries' },
+  { id: 'western-tv', label: 'Western TV' },
+  { id: 'anilist-trending', label: 'AniList Hot' },
+  { id: 'mal-top', label: 'MAL Top' },
+  { id: 'tvmaze-shows', label: 'TVMaze Global' },
 ];
 
 const GENRES = [
@@ -108,6 +122,33 @@ function ExploreContent() {
           queryParams.first_air_date_year = selectedYear;
         }
 
+        // External Multi-API catalogs (AniList, MAL/Jikan, TVMaze) — open directly in single player
+        if (activeType === 'anilist-trending' || activeType === 'mal-top' || activeType === 'tvmaze-shows') {
+          const source =
+            activeType === 'anilist-trending'
+              ? 'anilist'
+              : activeType === 'mal-top'
+              ? 'jikan'
+              : 'tvmaze';
+          const res = await fetch(`/api/catalog/external?source=${source}&kind=trending`);
+          const data = res.ok ? await res.json() : { results: [] };
+          const extItems: MediaItem[] = (data.results || []).map((r: any) => ({
+            id: r.id,
+            title: r.title,
+            poster_path: r.poster_path,
+            vote_average: r.vote_average,
+            year: r.year,
+            media_type: r.type,
+            hrefOverride: r.hrefOverride,
+            extraBadge: r.extraBadge,
+          }));
+          if (!cancelled) {
+            setItems(extItems);
+            setTotalPages(1);
+          }
+          return;
+        }
+
         if (activeType === 'tv') {
           endpoint = '/discover/tv';
         } else if (activeType === 'anime') {
@@ -126,12 +167,38 @@ function ExploreContent() {
           endpoint = '/discover/movie';
           queryParams.with_genres = '16';
           queryParams.without_original_language = 'ja';
+        } else if (activeType === 'hindi-web-series') {
+          endpoint = '/discover/tv';
+          queryParams.with_original_language = 'hi';
+          queryParams.without_genres = '10766';
+        } else if (activeType === 'hindi-serials') {
+          endpoint = '/discover/tv';
+          queryParams.with_original_language = 'hi';
+          queryParams.with_genres = '10766';
+        } else if (activeType === 'south-indian') {
+          endpoint = '/discover/movie';
+          queryParams.with_original_language = 'ta|te|ml|kn';
         } else if (activeType === 'kdrama') {
           endpoint = '/discover/tv';
           queryParams.with_original_language = 'ko';
         } else if (activeType === 'cdrama') {
           endpoint = '/discover/tv';
           queryParams.with_original_language = 'zh';
+        } else if (activeType === 'turkish-dramas') {
+          endpoint = '/discover/tv';
+          queryParams.with_original_language = 'tr';
+        } else if (activeType === 'thai-dramas') {
+          endpoint = '/discover/tv';
+          queryParams.with_original_language = 'th';
+        } else if (activeType === 'pakistani-dramas') {
+          endpoint = '/discover/tv';
+          queryParams.with_original_language = 'ur';
+        } else if (activeType === 'documentary') {
+          endpoint = '/discover/movie';
+          queryParams.with_genres = '99';
+        } else if (activeType === 'western-tv') {
+          endpoint = '/discover/tv';
+          queryParams.with_original_language = 'en';
         } else if (activeType === 'bollywood') {
           endpoint = '/discover/movie';
           queryParams.with_original_language = 'hi';
@@ -379,9 +446,11 @@ function ExploreContent() {
                     title={item.title || item.name || ''}
                     posterPath={item.poster_path || ''}
                     rating={item.vote_average}
-                    year={item.release_date ? item.release_date.split('-')[0] : (item.first_air_date ? item.first_air_date.split('-')[0] : '')}
+                    year={item.year || (item.release_date ? item.release_date.split('-')[0] : (item.first_air_date ? item.first_air_date.split('-')[0] : ''))}
                     type={itemType}
-                    category={category}
+                    category={item.hrefOverride ? undefined : category}
+                    hrefOverride={item.hrefOverride}
+                    extraBadge={item.extraBadge}
                   />
                 );
               })}

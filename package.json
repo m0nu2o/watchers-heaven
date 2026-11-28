@@ -8,6 +8,7 @@
     "build:next": "next build",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "deploy:pages": "opennextjs-cloudflare build && npx esbuild .open-next/worker.js --bundle --format=esm --platform=node --conditions=workerd,worker,browser --external:node:* --external:cloudflare:* --outfile=.open-next/assets/_worker.js --minify && wrangler pages deploy .open-next/assets --project-name=watchheaven --branch=main",
     "start": "next start",
     "typecheck": "tsc --noEmit"
   },

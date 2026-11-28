@@ -20,7 +20,10 @@ const ITEMS_PER_PAGE = 18;
 const DRAMA_TABS = [
   { id: 'kdrama', label: '🇰🇷 K-Drama (Korean)', lang: 'ko' },
   { id: 'cdrama', label: '🇨🇳 C-Drama (Chinese)', lang: 'zh' },
-  { id: 'all', label: '🌏 All Asian Dramas', lang: 'ko|zh' },
+  { id: 'turkish', label: '🇹🇷 Turkish Dramas', lang: 'tr' },
+  { id: 'thai', label: '🇹🇭 Thai Dramas', lang: 'th' },
+  { id: 'jdrama', label: '🇯🇵 J-Drama (Japanese)', lang: 'ja' },
+  { id: 'all', label: '🌏 All Global Dramas', lang: 'ko|zh|tr|th' },
 ] as const;
 
 type DramaTabType = (typeof DRAMA_TABS)[number]['id'];
@@ -94,7 +97,18 @@ export default function KDramaPage() {
           setTotalPages(Math.min(data.total_pages || 1, 500));
         }
       } else {
-        const langParam = dramaTab === 'kdrama' ? 'ko' : dramaTab === 'cdrama' ? 'zh' : 'ko|zh';
+        const langParam =
+          dramaTab === 'kdrama'
+            ? 'ko'
+            : dramaTab === 'cdrama'
+            ? 'zh'
+            : dramaTab === 'turkish'
+            ? 'tr'
+            : dramaTab === 'thai'
+            ? 'th'
+            : dramaTab === 'jdrama'
+            ? 'ja'
+            : 'ko|zh|tr|th';
         const params: Record<string, string> = {
           page: String(currentPage),
           sort_by: sortBy,
@@ -105,6 +119,13 @@ export default function KDramaPage() {
           params.with_origin_country = 'KR';
         } else if (dramaTab === 'cdrama') {
           params.with_origin_country = 'CN|TW';
+        } else if (dramaTab === 'turkish') {
+          params.with_origin_country = 'TR';
+        } else if (dramaTab === 'thai') {
+          params.with_origin_country = 'TH';
+        } else if (dramaTab === 'jdrama') {
+          params.with_origin_country = 'JP';
+          params.without_genres = '16';
         }
 
         if (selectedGenres.length > 0) {

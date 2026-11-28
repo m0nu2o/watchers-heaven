@@ -105,11 +105,23 @@ export default function TvShowsPage() {
         }
         if (selectedIndustry === 'hollywood') {
           params.with_original_language = 'en';
-        } else if (selectedIndustry === 'bollywood') {
+        } else if (selectedIndustry === 'bollywood' || selectedIndustry === 'hindi-web') {
           params.with_original_language = 'hi';
+          params.without_genres = '10766';
+        } else if (selectedIndustry === 'hindi-serials') {
+          params.with_original_language = 'hi';
+          params.with_genres = '10766';
         } else if (selectedIndustry === 'kdrama') {
           params.with_original_language = 'ko';
           params.with_origin_country = 'KR';
+        } else if (selectedIndustry === 'cdrama') {
+          params.with_original_language = 'zh';
+          params.without_genres = '16';
+        } else if (selectedIndustry === 'donghua') {
+          params.with_original_language = 'zh';
+          params.with_genres = '16';
+        } else if (selectedIndustry === 'turkish') {
+          params.with_original_language = 'tr';
         }
         if (sortBy === 'vote_average.desc') {
           params['vote_count.gte'] = '200';
@@ -228,12 +240,16 @@ export default function TvShowsPage() {
             {/* Industry — Chips */}
             <div className="space-y-2.5">
               <h3 className="text-[10px] font-black tracking-[0.2em] text-slate-400 dark:text-slate-400 uppercase">{tFil('industry')}</h3>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {[
                   { id: '', name: tFil('allIndustries') },
                   { id: 'hollywood', name: tFil('hollywood') },
-                  { id: 'bollywood', name: 'Hindi TV / Serials' },
+                  { id: 'hindi-web', name: 'Hindi Web Series' },
+                  { id: 'hindi-serials', name: 'Hindi Serials' },
                   { id: 'kdrama', name: 'K-Drama' },
+                  { id: 'cdrama', name: 'C-Drama' },
+                  { id: 'donghua', name: 'Donghua' },
+                  { id: 'turkish', name: 'Turkish' },
                 ].map(ind => (
                   <button
                     key={ind.id}

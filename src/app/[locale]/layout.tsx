@@ -65,27 +65,29 @@ export default async function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Noto+Sans+Ethiopic:wght@400..700&display=swap" rel="stylesheet" />
-        {/* Preconnect to verified streaming CDNs & image servers to eliminate connection latency */}
+        {/* Preconnect to verified fast streaming CDNs & external catalog APIs */}
+        <link rel="preconnect" href="https://vidrock.net" />
+        <link rel="dns-prefetch" href="https://vidrock.net" />
+        <link rel="preconnect" href="https://sub.vdrk.site" />
+        <link rel="dns-prefetch" href="https://sub.vdrk.site" />
         <link rel="preconnect" href="https://vidlink.pro" />
         <link rel="dns-prefetch" href="https://vidlink.pro" />
         <link rel="preconnect" href="https://flixcloud.cc" />
         <link rel="dns-prefetch" href="https://flixcloud.cc" />
-        <link rel="preconnect" href="https://vidsrc.su" />
-        <link rel="dns-prefetch" href="https://vidsrc.su" />
         <link rel="preconnect" href="https://vidsrc.pm" />
         <link rel="dns-prefetch" href="https://vidsrc.pm" />
-        <link rel="preconnect" href="https://screenscape.me" />
-        <link rel="dns-prefetch" href="https://screenscape.me" />
-        <link rel="preconnect" href="https://slast430did.com" />
-        <link rel="dns-prefetch" href="https://slast430did.com" />
-        <link rel="preconnect" href="https://player.smashystream.com" />
-        <link rel="dns-prefetch" href="https://player.smashystream.com" />
+        <link rel="preconnect" href="https://vidsrc.su" />
+        <link rel="dns-prefetch" href="https://vidsrc.su" />
+        <link rel="preconnect" href="https://player.vidzee.wtf" />
+        <link rel="dns-prefetch" href="https://player.vidzee.wtf" />
         <link rel="preconnect" href="https://reanime.to" />
         <link rel="dns-prefetch" href="https://reanime.to" />
-        <link rel="preconnect" href="https://tblbvrgzoovujszpztvr.supabase.co" />
-        <link rel="dns-prefetch" href="https://tblbvrgzoovujszpztvr.supabase.co" />
         <link rel="preconnect" href="https://graphql.anilist.co" />
         <link rel="dns-prefetch" href="https://graphql.anilist.co" />
+        <link rel="preconnect" href="https://api.jikan.moe" />
+        <link rel="dns-prefetch" href="https://api.jikan.moe" />
+        <link rel="preconnect" href="https://api.tvmaze.com" />
+        <link rel="dns-prefetch" href="https://api.tvmaze.com" />
         <link rel="preconnect" href="https://image.tmdb.org" />
         <link rel="dns-prefetch" href="https://image.tmdb.org" />
         <script

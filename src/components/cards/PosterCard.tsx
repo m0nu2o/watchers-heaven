@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { ContentCategory, getCategoryBadge } from '@/lib/classification';
 
 interface PosterCardProps {
-  id: number;
+  id: number | string;
   title: string;
   posterPath: string;
   rating?: number;

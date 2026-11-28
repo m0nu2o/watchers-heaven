@@ -138,41 +138,17 @@ async function resolveReanime(
 
   let flixData: any = null;
 
-  // 1. Edge proxy bypasses Cloudflare datacenter IP blocks (Ported from anime website)
+  // Race edge proxy + direct request in parallel for fastest possible NextGen Anime startup
   const workerProxy =
     process.env.CLOUDFLARE_WORKER_URL ||
     process.env.STREAM_PROXY_URL ||
     'https://tblbvrgzoovujszpztvr.supabase.co/functions/v1/anime-proxy';
 
-  if (workerProxy) {
-    try {
-      const cleanWorker = workerProxy.replace(/\/+$/, '');
-      const proxyFetchUrl = cleanWorker.includes('?')
-        ? `${cleanWorker}&url=${encodeURIComponent(targetUrl)}`
-        : `${cleanWorker}?url=${encodeURIComponent(targetUrl)}`;
+  const attempts: Promise<any>[] = [];
 
-      const { response, body } = await fetchBody(
-        fetchImpl,
-        proxyFetchUrl,
-        { headers: { Accept: 'application/json' } },
-        Math.min(timeoutMs, 5000),
-        signal,
-        'Reanime edge proxy request'
-      );
-      if (response.ok) {
-        try {
-          const parsed = JSON.parse(body);
-          if (parsed?.success && Array.isArray(parsed?.servers) && parsed.servers.length > 0) {
-            flixData = parsed;
-          }
-        } catch {}
-      }
-    } catch {}
-  }
-
-  // 2. Direct request fallback with browser headers
-  if (!flixData) {
-    try {
+  // 1. Direct request with browser headers
+  attempts.push(
+    (async () => {
       const H = {
         'User-Agent': USER_AGENT,
         Accept: 'application/json, */*',
@@ -182,20 +158,50 @@ async function resolveReanime(
         fetchImpl,
         targetUrl,
         { headers: H },
-        timeoutMs,
+        Math.min(timeoutMs, 3500),
         signal,
         'Reanime catalog direct request'
       );
-      if (response.ok) {
-        try {
-          flixData = JSON.parse(body);
-        } catch {
-          flixData = null;
-        }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const parsed = JSON.parse(body);
+      if (!parsed?.success || !Array.isArray(parsed?.servers) || parsed.servers.length === 0) {
+        throw new Error('Empty direct servers');
       }
-    } catch (error) {
-      if (signal?.aborted) throw signal.reason;
-    }
+      return parsed;
+    })()
+  );
+
+  // 2. Edge proxy bypasses datacenter IP blocks
+  if (workerProxy) {
+    attempts.push(
+      (async () => {
+        const cleanWorker = workerProxy.replace(/\/+$/, '');
+        const proxyFetchUrl = cleanWorker.includes('?')
+          ? `${cleanWorker}&url=${encodeURIComponent(targetUrl)}`
+          : `${cleanWorker}?url=${encodeURIComponent(targetUrl)}`;
+
+        const { response, body } = await fetchBody(
+          fetchImpl,
+          proxyFetchUrl,
+          { headers: { Accept: 'application/json' } },
+          Math.min(timeoutMs, 4000),
+          signal,
+          'Reanime edge proxy request'
+        );
+        if (!response.ok) throw new Error(`Proxy HTTP ${response.status}`);
+        const parsed = JSON.parse(body);
+        if (!parsed?.success || !Array.isArray(parsed?.servers) || parsed.servers.length === 0) {
+          throw new Error('Empty proxy servers');
+        }
+        return parsed;
+      })()
+    );
+  }
+
+  try {
+    flixData = await Promise.any(attempts);
+  } catch {
+    if (signal?.aborted) throw signal.reason;
   }
 
   if (!flixData?.success || !Array.isArray(flixData?.servers) || flixData.servers.length === 0) {
@@ -554,65 +560,48 @@ export async function resolveStreamingSources({
       } catch {}
     }
 
-    // 3. Attempt Senshi if MAL ID is available and not Donghua
-    if (!isDonghua && discoveredMalId) {
-      try {
-        const senshiResult = await resolveSenshi(discoveredMalId, epNum, isDub, {
-          signal: resolutionDeadline.signal,
-          timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
-        });
+    // 3. Shielded Embed Fallback via TMDB / MAL ID (fast & 0-ad, skipping dead senshi.to 523)
+    if (discoveredTmdbId || discoveredMalId) {
+      const vidRockUrl = discoveredTmdbId
+        ? `/api/embed-shield/vidrock/tv/${discoveredTmdbId}/1/${epNum}`
+        : null;
+      const vidLinkUrl = discoveredMalId
+        ? `/api/embed-shield/vidlink/anime/${discoveredMalId}/${epNum}/${isDub ? 'dub' : 'sub'}?fallback=true&primaryColor=3b82f6`
+        : discoveredTmdbId
+          ? `/api/embed-shield/vidlink/tv/${discoveredTmdbId}/1/${epNum}?autoplay=true&primaryColor=3b82f6`
+          : null;
+      const vidSrcPmUrl = discoveredTmdbId
+        ? `https://vidsrc.pm/embed/tv/${discoveredTmdbId}/1/${epNum}`
+        : null;
+      const vidSrcSuUrl = discoveredTmdbId
+        ? `/api/embed-shield/vidsrc-su/embed/tv/${discoveredTmdbId}/1/${epNum}${isDub ? '?dub=1' : ''}`
+        : null;
 
-        if (senshiResult?.sources?.length) {
-          const primarySource = senshiResult.sources[0];
-          const payload = {
-            success: true,
-            provider: 'senshi',
-            primaryUrl: buildProxyUrl(primarySource.url, primarySource.headers || {}, '', isDub),
-            rawUrl: primarySource.url,
-            isHls: true,
-            sources: senshiResult.sources.map((s: any) => ({
-              ...s,
-              proxyUrl: buildProxyUrl(s.url, s.headers || {}, '', isDub),
-            })),
-            subtitles: senshiResult.subtitles || [],
-            hasSub: true,
-            hasDub: isDub,
-            isDonghua: false,
-          };
+      const fallbackSources = [
+        ...(vidLinkUrl ? [{ url: vidLinkUrl, type: 'embed', serverName: 'VidLink Anime 4K', serverId: 'vidlink-anime' }] : []),
+        ...(vidRockUrl ? [{ url: vidRockUrl, type: 'embed', serverName: 'VidRock Anime', serverId: 'vidrock-anime' }] : []),
+        ...(vidSrcPmUrl ? [{ url: vidSrcPmUrl, type: 'embed', serverName: 'VidSrc Prime Anime', serverId: 'vidsrc-pm-anime' }] : []),
+        ...(vidSrcSuUrl ? [{ url: vidSrcSuUrl, type: 'embed', serverName: 'VidSrc Anime Ultra', serverId: 'vidsrc-su-anime' }] : []),
+      ];
 
-          writeStreamCache(cacheKey, payload, Date.now());
-          return payload;
-        }
-      } catch {}
-    }
+      if (fallbackSources.length > 0) {
+        const primary = fallbackSources[0];
+        const payload = {
+          success: true,
+          provider: primary.serverId,
+          primaryUrl: primary.url,
+          rawUrl: primary.url,
+          isHls: false,
+          sources: fallbackSources,
+          subtitles: [],
+          hasSub: true,
+          hasDub: isDub,
+          isDonghua,
+        };
 
-    // 4. Donghua or Anime Embed Fallback via TMDB ID
-    if (discoveredTmdbId) {
-      const vidSrcSuUrl = `https://vidsrc.su/embed/tv/${discoveredTmdbId}/${1}/${epNum}`;
-      const vidSrcPmUrl = `https://vidsrc.pm/embed/tv/${discoveredTmdbId}/${1}/${epNum}`;
-      const autoEmbedUrl = `https://autoembed.co/tv/tmdb/${discoveredTmdbId}-1-${epNum}`;
-      const twoEmbedUrl = `https://www.2embed.cc/embedtv/${discoveredTmdbId}&s=1&e=${epNum}`;
-
-      const payload = {
-        success: true,
-        provider: 'vidsrc-pm-anime',
-        primaryUrl: vidSrcPmUrl,
-        rawUrl: vidSrcPmUrl,
-        isHls: false,
-        sources: [
-          { url: vidSrcSuUrl, type: 'embed', serverName: 'VidSrc SU (HD-1)', serverId: 'vidsrc-su' },
-          { url: vidSrcPmUrl, type: 'embed', serverName: 'VidSrc PM (HD-2)', serverId: 'vidsrc-pm' },
-          { url: autoEmbedUrl, type: 'embed', serverName: 'AutoEmbed (HD-3)', serverId: 'autoembed' },
-          { url: twoEmbedUrl, type: 'embed', serverName: '2Embed (HD-4)', serverId: '2embed' },
-        ],
-        subtitles: [],
-        hasSub: true,
-        hasDub: false,
-        isDonghua,
-      };
-
-      writeStreamCache(cacheKey, payload, Date.now());
-      return payload;
+        writeStreamCache(cacheKey, payload, Date.now());
+        return payload;
+      }
     }
 
     return {

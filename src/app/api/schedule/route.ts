@@ -132,7 +132,7 @@ export async function GET(req: NextRequest) {
             score,
             studio,
             category: 'anime',
-            href: `/watch/${media.id}?s=1&e=${item.episode}&type=anime`,
+            href: `/watch/al-${media.id}?s=1&e=${item.episode}&type=anime&title=${encodeURIComponent(title)}`,
           };
         });
 
