@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { routing } from '@/i18n/routing';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lumina-cinema.com';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://lostinpixels.pages.dev';
   const locales = routing.locales;
 
   const routes = [

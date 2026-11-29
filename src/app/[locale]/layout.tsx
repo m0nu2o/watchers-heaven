@@ -14,9 +14,13 @@ export const metadata: Metadata = {
   title: "LostInPixels — Movies, Series, Anime & Cartoons",
   description: "Worldwide streaming discovery for movies, television series, anime, cartoons, and donghua.",
   icons: {
-    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
-    shortcut: '/favicon.svg',
-    apple: '/favicon.svg',
+    icon: [
+      { url: '/favicon.ico', sizes: '32x32' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.png', sizes: '32x32', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
   },
 };
 

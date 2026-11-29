@@ -58,7 +58,7 @@ export function AiChatModal({
     {
       id: 'welcome',
       sender: 'assistant',
-      text: 'Hello! I am Lumina AI, your entertainment copilot. Ask me to find movies, anime, K-dramas, or check verified audio availability (Sub/Dub/Hindi). How can I help you today?',
+      text: 'Hello! I am LostInPixels AI, your entertainment copilot. Ask me to find movies, anime, K-dramas, or check verified audio availability (Sub/Dub/Hindi). How can I help you today?',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -156,7 +156,7 @@ export function AiChatModal({
             </div>
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
-                Lumina AI Copilot
+                LostInPixels AI Copilot
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">
                   Live
                 </span>
@@ -323,7 +323,7 @@ export function AiChatModal({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask Lumina AI (e.g. 'Find Hindi movies' or 'Demon Slayer dub')..."
+              placeholder="Ask LostInPixels AI (e.g. 'Find Hindi movies' or 'Demon Slayer dub')..."
               className="flex-1 bg-slate-800/80 border border-white/10 focus:border-blue-500/60 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500/30 transition-all"
             />
             <button

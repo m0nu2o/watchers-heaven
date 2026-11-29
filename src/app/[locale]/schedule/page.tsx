@@ -191,7 +191,7 @@ export default function SchedulePage() {
                 <CalendarIcon className="w-3.5 h-3.5" />
               </div>
               <span className="text-[11px] font-black uppercase tracking-wider text-blue-400">
-                Lumina Broadcast Radar
+                LostInPixels Broadcast Radar
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">

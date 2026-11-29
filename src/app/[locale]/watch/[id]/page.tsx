@@ -18,6 +18,7 @@ import {
   Check,
   SkipForward,
   Info,
+  Search,
 } from 'lucide-react';
 import { ApiGateway } from '@/lib/api/gateway';
 import { ProviderRegistry, ProviderTelemetry } from '@/lib/providers';
@@ -159,6 +160,11 @@ export default function WatchPage() {
         // Default audio key
         setSelectedAudioKey(resolved.mediaType === 'anime' ? 'sub' : 'original');
 
+        // Dynamic browser tab title
+        if (typeof document !== 'undefined' && resolved?.title) {
+          document.title = `${resolved.title} — LostInPixels`;
+        }
+
         // Fetch recommendations in background
         const recType = resolved.isTv ? 'tv' : 'movie';
         ApiGateway.fetchTmdb<{ results?: RecommendedItem[] }>(`/${recType}/${resolved.tmdbId}/recommendations`)
@@ -260,9 +266,8 @@ export default function WatchPage() {
   const availableServers = useMemo(() => {
     if (!media) return [];
     const all = ProviderRegistry.getForMediaType(media.mediaType);
-    if (!verifiedServerIds || verifiedServerIds.size === 0) return all;
-    const filtered = all.filter((s) => verifiedServerIds.has(s.id));
-    return filtered.length > 0 ? filtered : all;
+    if (verifiedServerIds === null) return all;
+    return all.filter((s) => verifiedServerIds.has(s.id));
   }, [media, verifiedServerIds]);
 
   // Parallel pre-probe all servers for this exact movie/episode so unsupported servers are hidden & switching is instant
@@ -290,12 +295,15 @@ export default function WatchPage() {
       .then((r) => (r.ok ? r.json() : { available: [] }))
       .then((data) => {
         const set = new Set<string>(Array.isArray(data?.available) ? data.available : []);
-        if (!cancelled && set.size > 0) {
-          setVerifiedServerIds((prev) => {
-            const merged = new Set(prev ? Array.from(prev) : []);
-            set.forEach((id) => merged.add(id));
-            return merged;
-          });
+        if (!cancelled) {
+          setVerifiedServerIds(set);
+          if (set.size > 0 && !set.has(activeServerId)) {
+            const allCompatible = ProviderRegistry.getRankedForMediaTypeAndAudio(media.mediaType);
+            const firstAvailable = allCompatible.find((s) => set.has(s.id));
+            if (firstAvailable) {
+              setActiveServerId(firstAvailable.id);
+            }
+          }
         }
         return set;
       })
@@ -414,19 +422,28 @@ export default function WatchPage() {
 
   // 4. Switch to fallback server on error (without infinite loops)
   const handleServerErrorFallback = useCallback(() => {
-    if (!media || !autoSwitch) return;
+    if (!media) return;
     triedServersRef.current.add(activeServerId);
     ProviderTelemetry.recordFailure(activeServerId);
 
+    setVerifiedServerIds((prev) => {
+      if (!prev) return prev;
+      const nextSet = new Set(prev);
+      nextSet.delete(activeServerId);
+      return nextSet;
+    });
+
+    if (!autoSwitch) return;
+
     const compatible = ProviderRegistry.getRankedForMediaTypeAndAudio(media.mediaType);
     const next = compatible.find(
-      (p) => p.id !== activeServerId && !triedServersRef.current.has(p.id)
+      (p) => p.id !== activeServerId && !triedServersRef.current.has(p.id) && (verifiedServerIds ? verifiedServerIds.has(p.id) : true)
     );
     if (next) {
       showBanner(`${activeServer?.name || activeServerId} unavailable for this title — switched to ${next.name}`);
       setActiveServerId(next.id);
     }
-  }, [media, autoSwitch, activeServerId, activeServer?.name, showBanner]);
+  }, [media, autoSwitch, activeServerId, activeServer?.name, showBanner, verifiedServerIds]);
 
   // 5. Resolve stream whenever media, season, episode, activeServerId, or audio changes
   useEffect(() => {
@@ -645,11 +662,11 @@ export default function WatchPage() {
             }
           }
 
-          if (autoSwitch && triedServersRef.current.size < availableServers.length - 1) {
-            setDiscoveringAudio(false);
-            handleServerErrorFallback();
-            return;
-          }
+          // If direct native HLS is not available from NovaAPI, fallback to shielded Nova embed player
+          setDirectStreams([]);
+          setActiveDirectStream(null);
+          setEmbedUrl(ProviderRegistry.resolvePlaybackUrl(activeServerId, config));
+          setPlaybackMode('embed');
           setDiscoveringAudio(false);
           return;
         }
@@ -853,73 +870,106 @@ export default function WatchPage() {
       {/* Main Single Player Stage */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 space-y-4">
         <div className="relative w-full aspect-video max-h-[78vh] rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl">
-          {playbackMode === 'loading' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#090b12]">
-              <Loader2 className="w-9 h-9 text-blue-500 animate-spin" />
-              <p className="text-xs sm:text-sm text-zinc-400">
-                Connecting to {activeServer?.name || 'high-speed stream'}...
-              </p>
+          {verifiedServerIds !== null && availableServers.length === 0 ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#090b12] text-center p-6">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+                <AlertTriangle className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5 max-w-md">
+                <h3 className="text-base font-bold text-white">Title Not Currently Available</h3>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  We checked all partner streaming networks (VidRock, VidLink, VidZee, VidSrc Ultra, Nova, VidPrime, 2Embed), but no playable streams are currently active for this specific title.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Link
+                  href={`/${locale}/search`}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>Discover Other Titles</span>
+                </Link>
+                <Link
+                  href={`/${locale}`}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <span>Home</span>
+                </Link>
+              </div>
             </div>
-          )}
+          ) : (
+            <>
+              {playbackMode === 'loading' && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#090b12]">
+                  <Loader2 className="w-9 h-9 text-blue-500 animate-spin" />
+                  <p className="text-xs sm:text-sm text-zinc-400">
+                    Connecting to {activeServer?.name || 'high-speed stream'}...
+                  </p>
+                </div>
+              )}
 
-          {playbackMode === 'direct' && activeDirectStream && (
-            <BakaVideoPlayer
-              streamUrl={activeDirectStream.url}
-              streamType={activeDirectStream.streamType}
-              title={media.isTv ? `${media.title} — S${season} E${episode}` : media.title}
-              mediaId={media.tmdbId}
-              mediaType={media.mediaType}
-              season={media.isTv ? season : undefined}
-              episode={media.isTv ? episode : undefined}
-              subtitles={directSubtitles}
-              mirrors={directStreams}
-              onSelectMirror={(stream) => setActiveDirectStream(stream)}
-              audioOptions={audioOptions}
-              selectedAudioKey={selectedAudioKey}
-              onSelectAudioOption={handleSelectAudioOption}
-              hasPreviousEpisode={hasPreviousEpisode}
-              hasNextEpisode={hasNextEpisode}
-              onPreviousEpisode={() => hasPreviousEpisode && handleSelectEpisode(episode - 1)}
-              onNextEpisode={() => hasNextEpisode && handleSelectEpisode(episode + 1)}
-              onFallbackToEmbed={() => {
-                const cfg = buildConfig();
-                if (cfg) {
-                  setEmbedUrl(ProviderRegistry.resolvePlaybackUrl(activeServerId, cfg));
-                  setPlaybackMode('embed');
-                }
-              }}
-              onProgressSave={handleProgressSave}
-              savedProgress={savedProgress}
-            />
-          )}
+              {playbackMode === 'direct' && activeDirectStream && (
+                <BakaVideoPlayer
+                  streamUrl={activeDirectStream.url}
+                  streamType={activeDirectStream.streamType}
+                  title={media.isTv ? `${media.title} — S${season} E${episode}` : media.title}
+                  mediaId={media.tmdbId}
+                  mediaType={media.mediaType}
+                  season={media.isTv ? season : undefined}
+                  episode={media.isTv ? episode : undefined}
+                  subtitles={directSubtitles}
+                  mirrors={directStreams}
+                  onSelectMirror={(stream) => setActiveDirectStream(stream)}
+                  audioOptions={audioOptions}
+                  selectedAudioKey={selectedAudioKey}
+                  onSelectAudioOption={handleSelectAudioOption}
+                  hasPreviousEpisode={hasPreviousEpisode}
+                  hasNextEpisode={hasNextEpisode}
+                  onPreviousEpisode={() => hasPreviousEpisode && handleSelectEpisode(episode - 1)}
+                  onNextEpisode={() => hasNextEpisode && handleSelectEpisode(episode + 1)}
+                  onFallbackToEmbed={() => {
+                    const cfg = buildConfig();
+                    if (cfg) {
+                      setEmbedUrl(ProviderRegistry.resolvePlaybackUrl(activeServerId, cfg));
+                      setPlaybackMode('embed');
+                    }
+                  }}
+                  onProgressSave={handleProgressSave}
+                  savedProgress={savedProgress}
+                />
+              )}
 
-          {playbackMode === 'embed' && embedUrl && (
-            <BakaEmbedStage
-              embedUrl={embedUrl}
-              activeServerId={activeServerId}
-              activeServer={activeServer}
-              onServerErrorFallback={handleServerErrorFallback}
-              sandboxPolicy="allow-scripts allow-same-origin allow-forms allow-presentation allow-downloads"
-            />
+              {playbackMode === 'embed' && embedUrl && (
+                <BakaEmbedStage
+                  embedUrl={embedUrl}
+                  activeServerId={activeServerId}
+                  activeServer={activeServer}
+                  onServerErrorFallback={handleServerErrorFallback}
+                  sandboxPolicy="allow-scripts allow-same-origin allow-forms allow-presentation allow-downloads"
+                />
+              )}
+            </>
           )}
         </div>
 
         {/* Unified BakaStream Server & Audio Deck */}
-        <BakaServerDeck
-          servers={availableServers}
-          activeServerId={activeServerId}
-          onSelectServer={(id) => {
-            setActiveServerId(id);
-            setSwitchBanner(null);
-          }}
-          audioOptions={audioOptions}
-          selectedAudioKey={selectedAudioKey}
-          onSelectAudioOption={handleSelectAudioOption}
-          discoveringAudio={discoveringAudio}
-          autoSwitch={autoSwitch}
-          onToggleAutoSwitch={() => setAutoSwitch((v) => !v)}
-          switchBanner={switchBanner}
-        />
+        {availableServers.length > 0 && (
+          <BakaServerDeck
+            servers={availableServers}
+            activeServerId={activeServerId}
+            onSelectServer={(id) => {
+              setActiveServerId(id);
+              setSwitchBanner(null);
+            }}
+            audioOptions={audioOptions}
+            selectedAudioKey={selectedAudioKey}
+            onSelectAudioOption={handleSelectAudioOption}
+            discoveringAudio={discoveringAudio}
+            autoSwitch={autoSwitch}
+            onToggleAutoSwitch={() => setAutoSwitch((v) => !v)}
+            switchBanner={switchBanner}
+          />
+        )}
 
         {/* Episode Navigator for Series & Anime */}
         {media.isTv && (

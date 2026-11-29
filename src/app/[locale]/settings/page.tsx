@@ -222,7 +222,7 @@ export default function SettingsPage() {
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)] animate-pulse" />
                 <span className="text-xs font-bold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-300">
-                  About Lumina Cinema
+                  About LostInPixels
                 </span>
               </div>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20">

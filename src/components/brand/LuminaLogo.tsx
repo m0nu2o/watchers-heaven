@@ -54,115 +54,68 @@ export function LuminaLogo({
         <defs>
           {/* Deep Space Obsidian Glass Container */}
           <linearGradient id={`bg-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#0d1527" />
+            <stop offset="0%" stopColor="#0b1120" />
             <stop offset="100%" stopColor="#020617" />
           </linearGradient>
 
           {/* Precision Specular Metallic Rim */}
           <linearGradient id={`rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.9" />
-            <stop offset="40%" stopColor="#3b82f6" stopOpacity="0.4" />
-            <stop offset="80%" stopColor="#818cf8" stopOpacity="0.7" />
-            <stop offset="100%" stopColor="#06b6d4" stopOpacity="0.9" />
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.85" />
+            <stop offset="50%" stopColor="#6366f1" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="#06b6d4" stopOpacity="0.8" />
           </linearGradient>
 
-          {/* Vertical Laser Beam Gradient (Monogram 'L' Spine) */}
-          <linearGradient id={`beam-v-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#67e8f9" />
-            <stop offset="35%" stopColor="#38bdf8" />
-            <stop offset="70%" stopColor="#3b82f6" />
-            <stop offset="100%" stopColor="#6366f1" />
-          </linearGradient>
-
-          {/* Horizontal Cinema Floor Beam Gradient */}
-          <linearGradient id={`beam-h-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#6366f1" />
-            <stop offset="50%" stopColor="#8b5cf6" />
+          <linearGradient id={`cyan-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#38bdf8" />
             <stop offset="100%" stopColor="#06b6d4" />
           </linearGradient>
 
-          {/* Prismatic Overlap Shard */}
-          <linearGradient id={`prism-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-            <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.8" />
-            <stop offset="100%" stopColor="#4338ca" stopOpacity="0.9" />
+          <linearGradient id={`blue-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#60a5fa" />
+            <stop offset="100%" stopColor="#3b82f6" />
           </linearGradient>
 
-          {/* Anamorphic Star Flare Gradient */}
-          <linearGradient id={`flare-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="45%" stopColor="#a5f3fc" />
-            <stop offset="100%" stopColor="#38bdf8" />
+          <linearGradient id={`indigo-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#818cf8" />
+            <stop offset="100%" stopColor="#6366f1" />
           </linearGradient>
 
-          {/* Ambient Nebula Core Glow */}
           <radialGradient id={`glow-${uid}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.75" />
-            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#06b6d4" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        {/* 1. Apple-Grade Tactile Glass Squircle */}
+        {/* 1. Tactile Glass Squircle Container */}
         <rect
           x="3"
           y="3"
           width="90"
           height="90"
-          rx="26"
+          rx="24"
           fill={`url(#bg-${uid})`}
           stroke={`url(#rim-${uid})`}
           strokeWidth="2"
         />
 
-        {/* 2. Ambient Starlight Nebula Behind Flare */}
-        <circle cx="64" cy="32" r="26" fill={`url(#glow-${uid})`} />
+        {/* 2. Ambient Core Glow */}
+        <circle cx="48" cy="48" r="32" fill={`url(#glow-${uid})`} />
 
-        {/* 3. Subtle Negative Space Cinema Play Indicator (▶) */}
-        <path
-          d="M40 28L66 44C67.5 45 67.5 47 66 48L40 64C38.5 65 36 64 36 62V30C36 28 38.5 27 40 28Z"
-          fill="#38bdf8"
-          fillOpacity="0.1"
-        />
+        {/* 3. LostInPixels Pixel-Grid Cinema Mark */}
+        {/* Row 1 */}
+        <rect x="22" y="22" width="14" height="14" rx="4" fill={`url(#cyan-${uid})`} />
+        <rect x="41" y="22" width="14" height="14" rx="4" fill={`url(#blue-${uid})`} />
+        <rect x="60" y="22" width="14" height="14" rx="4" fill={`url(#indigo-${uid})`} />
 
-        {/* 4. Master Monogram 'L' - Vertical Projection Pillar */}
-        <path
-          d="M20 22C20 19.8 21.8 18 24 18H34C36.2 18 38 19.8 38 22V56H20V22Z"
-          fill={`url(#beam-v-${uid})`}
-        />
+        {/* Row 2 */}
+        <rect x="22" y="41" width="14" height="14" rx="4" fill={`url(#cyan-${uid})`} />
+        <path d="M44 41L56 48L44 55V41Z" fill="#ffffff" filter="drop-shadow(0 0 6px rgba(56,189,248,0.8))" />
+        <rect x="60" y="41" width="14" height="14" rx="4" fill={`url(#blue-${uid})`} />
 
-        {/* 5. Master Monogram 'L' - Horizontal Floor Beam */}
-        <path
-          d="M20 56H72C74.2 56 76 57.8 76 60V70C76 72.2 74.2 74 72 74H24C21.8 74 20 72.2 20 70V56Z"
-          fill={`url(#beam-h-${uid})`}
-        />
-
-        {/* 6. Prismatic Joint Corner Facet */}
-        <polygon
-          points="20,56 38,56 38,74 20,74"
-          fill={`url(#prism-${uid})`}
-        />
-
-        {/* 7. Specular Inner Edge Lights */}
-        <line x1="22" y1="20" x2="22" y2="72" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.6" />
-        <line x1="22" y1="72" x2="74" y2="72" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.6" />
-
-        {/* 8. Anamorphic Cinema Lens Flare (Horizontal Streak) */}
-        <ellipse cx="64" cy="32" rx="28" ry="1.5" fill="#a5f3fc" fillOpacity="0.9" />
-        <ellipse cx="64" cy="32" rx="14" ry="2.8" fill="#ffffff" />
-
-        {/* 9. Radiant 8-Point Starlight Nova */}
-        {/* 4 Cardinal Rays */}
-        <path
-          d="M64 16C64.8 24 72 31.2 80 32C72 32.8 64.8 40 64 48C63.2 40 56 31.2 48 32C56 31.2 63.2 24 64 16Z"
-          fill="#ffffff"
-        />
-        {/* 4 Diagonal Micro Rays */}
-        <path
-          d="M64 22L66.5 29.5L74 32L66.5 34.5L64 42L61.5 34.5L54 32L61.5 29.5L64 22Z"
-          fill="#67e8f9"
-        />
-        {/* Center Diamond Core */}
-        <circle cx="64" cy="32" r="3" fill="#ffffff" />
+        {/* Row 3 */}
+        <rect x="22" y="60" width="14" height="14" rx="4" fill={`url(#indigo-${uid})`} />
+        <rect x="41" y="60" width="14" height="14" rx="4" fill={`url(#cyan-${uid})`} />
+        <rect x="60" y="60" width="14" height="14" rx="4" fill={`url(#cyan-${uid})`} />
       </svg>
     </div>
   );

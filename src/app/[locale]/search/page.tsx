@@ -200,7 +200,7 @@ export default function SearchPage() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 transition-all w-fit cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Ask Lumina AI Copilot</span>
+            <span>Ask LostInPixels AI Copilot</span>
           </button>
         </div>
 

@@ -106,7 +106,7 @@ export const VidSyncPlayer = forwardRef<PlayerHandle, VidSyncPlayerProps>(({
         allowFullScreen
         allow="autoplay; fullscreen; picture-in-picture; encrypted-media; accelerometer; gyroscope; web-share"
         referrerPolicy="no-referrer"
-        title="Lumina Sync Player"
+        title="LostInPixels Sync Player"
         onLoad={() => setIsLoaded(true)}
       />
     </div>

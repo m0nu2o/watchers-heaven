@@ -52,6 +52,7 @@ export default function BakaEmbedStage({
     const onMsg = (e: MessageEvent) => {
       if (e.data && typeof e.data === 'object' && e.data.type === 'LUMINA_EMBED_UNAVAILABLE') {
         ProviderTelemetry.recordFailure(activeServerId);
+        setLoadFailed(true);
         onServerErrorFallback();
       }
     };

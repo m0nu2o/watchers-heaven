@@ -160,7 +160,7 @@ export default function PartyRoomPage() {
           className="w-full h-full min-h-[75vh]"
           allowFullScreen
           allow="autoplay *; fullscreen *; picture-in-picture *; encrypted-media *"
-          title="Lumina Watch Party Player"
+          title="LostInPixels Watch Party Player"
           style={{ border: 'none' }}
         />
         

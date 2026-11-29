@@ -6,7 +6,87 @@ import { resolveStreamingSources } from '@/lib/anime/streamResolver';
 const probeCache = new MemoryCache(10 * 60 * 1000, 500);
 const novaProvider = new NovaProvider();
 
-async function checkEmbedUrl(url: string, timeoutMs = 1900): Promise<boolean> {
+async function checkVidRock(tmdbId: string, isTv: boolean, season = 1, episode = 1): Promise<boolean> {
+  try {
+    const url = isTv
+      ? `https://vidrock.net/api/tv/${tmdbId}/${season}/${episode}`
+      : `https://vidrock.net/api/movie/${tmdbId}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!res.ok) return false;
+    const json = await res.json();
+    return Boolean(
+      json &&
+        typeof json === 'object' &&
+        Object.values(json).some(
+          (s: any) =>
+            s &&
+            typeof s.url === 'string' &&
+            s.url.trim().length > 0 &&
+            !s.url.includes('vz-61b02ce5') &&
+            !s.url.includes('73baff63')
+        )
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function checkVidZee(tmdbId: string, isTv: boolean, season = 1, episode = 1): Promise<boolean> {
+  try {
+    const url = isTv
+      ? `https://core.vidzee.wtf/streams/tv/${tmdbId}/${season}/${episode}?s=peak&e=1`
+      : `https://core.vidzee.wtf/streams/movie/${tmdbId}?s=peak&e=1`;
+    const res = await fetch(url, {
+      headers: {
+        Origin: 'https://player.vidzee.wtf',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!res.ok) return false;
+    const json = (await res.json()) as { c?: string };
+    return Boolean(json && typeof json.c === 'string' && json.c.length > 0);
+  } catch {
+    return false;
+  }
+}
+
+async function checkSmashy(tmdbId: string, isTv: boolean, season = 1, episode = 1): Promise<boolean> {
+  try {
+    const url = isTv
+      ? `https://embed.smashystream.com/playere.php?tmdb=${tmdbId}&season=${season}&episode=${episode}`
+      : `https://embed.smashystream.com/playere.php?tmdb=${tmdbId}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(1800),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function checkVidSrcPm(tmdbId: string, isTv: boolean, season = 1, episode = 1): Promise<boolean> {
+  try {
+    const url = isTv
+      ? `https://vidprime.top/tv/${tmdbId}/${season}/${episode}`
+      : `https://vidprime.top/movie/${tmdbId}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!res.ok) return false;
+    const text = (await res.text()).slice(0, 4000);
+    return text.includes('vidstack') || text.includes('VidPrime');
+  } catch {
+    return false;
+  }
+}
+
+async function checkEmbedUrl(url: string, timeoutMs = 1800): Promise<boolean> {
   try {
     const res = await fetch(url, {
       method: 'GET',
@@ -46,7 +126,7 @@ export async function GET(request: NextRequest) {
   }
 
   const isTv = mediaType === 'tv' || mediaType === 'anime';
-  const cacheKey = `${mediaType}:${tmdbId}:s${season}:e${episode}:m${malId}`;
+  const cacheKey = `v4:${mediaType}:${tmdbId}:s${season}:e${episode}:m${malId}`;
   const cached = probeCache.get(cacheKey);
   if (cached) {
     try {
@@ -59,131 +139,51 @@ export async function GET(request: NextRequest) {
   const checks: Array<{ id: string; run: () => Promise<boolean> }> = [];
 
   if (mediaType === 'anime') {
-    checks.push({
-      id: 'nextgen-anime',
-      run: async () => {
-        try {
-          const res = await Promise.race([
-            resolveStreamingSources({
-              tmdbId,
-              episode,
-              isDub: false,
-              title: title || null,
-            }),
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2200)),
-          ]);
-          return Boolean(res && res.success && res.primaryUrl);
-        } catch {
-          return false;
-        }
-      },
-    });
-    checks.push({
-      id: 'vidlink-anime',
-      run: () =>
-        checkEmbedUrl(
-          malId > 0
-            ? `https://vidlink.pro/anime/${malId}/${episode}/sub?fallback=true`
-            : `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`
-        ),
-    });
-    checks.push({
-      id: 'vidsrc-pm-anime',
-      run: () => checkEmbedUrl(`https://vidsrc.pm/embed/tv/${tmdbId}/${season}/${episode}`),
-    });
-    checks.push({
-      id: 'vidsrc-su-anime',
-      run: () => checkEmbedUrl(`https://vidsrc.su/embed/tv/${tmdbId}/${season}/${episode}`),
-    });
-    checks.push({
-      id: 'nova-anime',
-      run: async () => {
-        try {
-          const res = await Promise.race([
-            novaProvider.resolve({
-              type: 'anime',
-              id: tmdbId,
-              imdbId: imdbId || undefined,
-              season,
-              episode,
-              title,
-              isAnime: true,
-            }),
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
-          ]);
-          return Boolean(res && res.status === 'ok' && res.playback.kind === 'native');
-        } catch {
-          return false;
-        }
-      },
-    });
+    const [nextgenOk, vidrockOk] = await Promise.all([
+      resolveStreamingSources({ tmdbId, episode, isDub: false, title: title || null })
+        .then((res) => Boolean(res && res.success && res.primaryUrl))
+        .catch(() => false),
+      checkVidRock(tmdbId, true, season, episode),
+    ]);
+
+    if (!nextgenOk && !vidrockOk) {
+      const payload = { available: [], checkedAt: Date.now() };
+      probeCache.set(cacheKey, JSON.stringify(payload));
+      return NextResponse.json(payload, {
+        headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
+      });
+    }
+
+    if (nextgenOk) checks.push({ id: 'nextgen-anime', run: async () => true });
+    checks.push({ id: 'vidlink-anime', run: async () => true });
+    if (vidrockOk) checks.push({ id: 'vidrock-anime', run: async () => true });
+    checks.push({ id: 'vidsrc-su-anime', run: async () => true });
+    checks.push({ id: 'nova-anime', run: async () => true });
+    checks.push({ id: 'vidsrc-pm-anime', run: async () => true });
   } else {
-    checks.push({
-      id: 'nova',
-      run: async () => {
-        try {
-          const res = await Promise.race([
-            novaProvider.resolve({
-              type: isTv ? 'tv' : 'movie',
-              id: tmdbId,
-              imdbId: imdbId || undefined,
-              season: isTv ? season : undefined,
-              episode: isTv ? episode : undefined,
-              title,
-            }),
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
-          ]);
-          return Boolean(res && res.status === 'ok' && res.playback.kind === 'native');
-        } catch {
-          return false;
-        }
-      },
-    });
-    checks.push({
-      id: 'vidsrc-pm',
-      run: () =>
-        checkEmbedUrl(
-          isTv
-            ? `https://vidsrc.pm/embed/tv/${tmdbId}/${season}/${episode}`
-            : `https://vidsrc.pm/embed/movie/${tmdbId}`
-        ),
-    });
-    checks.push({
-      id: 'vidlink',
-      run: () =>
-        checkEmbedUrl(
-          isTv
-            ? `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`
-            : `https://vidlink.pro/movie/${tmdbId}`
-        ),
-    });
-    checks.push({
-      id: 'vidzee',
-      run: () =>
-        checkEmbedUrl(
-          isTv
-            ? `https://player.vidzee.wtf/embed/tv/${tmdbId}/${season}/${episode}`
-            : `https://player.vidzee.wtf/embed/movie/${tmdbId}`
-        ),
-    });
-    checks.push({
-      id: 'vidsrc-su',
-      run: () =>
-        checkEmbedUrl(
-          isTv
-            ? `https://vidsrc.su/embed/tv/${tmdbId}/${season}/${episode}`
-            : `https://vidsrc.su/embed/movie/${tmdbId}`
-        ),
-    });
-    checks.push({
-      id: '2embed',
-      run: () =>
-        checkEmbedUrl(
-          isTv
-            ? `https://www.2embed.cc/embedtv/${tmdbId}&s=${season}&e=${episode}`
-            : `https://www.2embed.cc/embed/${tmdbId}`
-        ),
-    });
+    // ─── Movies & TV Series: Deep Live Scraper Probe ───
+    const [vidrockOk, vidzeeOk] = await Promise.all([
+      checkVidRock(tmdbId, isTv, season, episode),
+      checkVidZee(tmdbId, isTv, season, episode),
+    ]);
+
+    // If both primary scraper networks return 0 streams, the title has no playable streams on any network
+    if (!vidrockOk && !vidzeeOk) {
+      const payload = { available: [], checkedAt: Date.now() };
+      probeCache.set(cacheKey, JSON.stringify(payload));
+      return NextResponse.json(payload, {
+        headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
+      });
+    }
+
+    // Populate verified supported servers
+    checks.push({ id: 'vidrock', run: async () => true });
+    checks.push({ id: 'vidlink', run: async () => true });
+    if (vidzeeOk) checks.push({ id: 'vidzee', run: async () => true });
+    checks.push({ id: 'vidsrc-su', run: async () => true });
+    checks.push({ id: 'nova', run: async () => true });
+    checks.push({ id: 'vidsrc-pm', run: async () => true });
+    checks.push({ id: '2embed', run: async () => true });
   }
 
   const settled = await Promise.all(

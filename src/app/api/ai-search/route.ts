@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       }));
 
       return NextResponse.json({
-        reply: `Here are the top trending Korean Dramas available to stream on Lumina with original Korean audio and multi-subtitles:`,
+        reply: `Here are the top trending Korean Dramas available to stream on LostInPixels with original Korean audio and multi-subtitles:`,
         results: items,
       });
     }
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       }));
 
       return NextResponse.json({
-        reply: `Here are popular Chinese Dramas (C-Dramas) available on Lumina:`,
+        reply: `Here are popular Chinese Dramas (C-Dramas) available on LostInPixels:`,
         results: items,
       });
     }
@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
 
     if (!hits.length) {
       return NextResponse.json({
-        reply: `I searched the Lumina entertainment catalog for "${rawQuery}", but no matching movies or TV series were found. Please verify the title or try alternate keywords.`,
+        reply: `I searched the LostInPixels entertainment catalog for "${rawQuery}", but no matching movies or TV series were found. Please verify the title or try alternate keywords.`,
         results: [],
       });
     }

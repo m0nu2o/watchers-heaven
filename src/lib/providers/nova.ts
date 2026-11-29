@@ -182,9 +182,9 @@ export class NovaProvider {
   getEmbedUrl(tmdbOrImdbId: string, season?: number, episode?: number, type: 'movie' | 'tv' | 'anime' = 'movie'): string {
     const cleanId = encodeURIComponent(tmdbOrImdbId.trim());
     if (type === 'tv' || season !== undefined) {
-      return `/api/embed-shield/vidlink/tv/${cleanId}/${season || 1}/${episode || 1}?autoplay=true&primaryColor=3b82f6&secondaryColor=0b0f17&iconColor=3b82f6&icons=vid`;
+      return `/api/embed-shield/smashy/playere.php?tmdb=${cleanId}&season=${season || 1}&episode=${episode || 1}`;
     }
-    return `/api/embed-shield/vidlink/movie/${cleanId}?autoplay=true&primaryColor=3b82f6&secondaryColor=0b0f17&iconColor=3b82f6&icons=vid`;
+    return `/api/embed-shield/smashy/playere.php?tmdb=${cleanId}`;
   }
 
   /**

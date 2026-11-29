@@ -5,7 +5,8 @@ const UPSTREAM_SERVERS: Record<string, string> = {
   vidfast: 'https://player.vidzee.wtf',
   vidlink: 'https://vidlink.pro',
   'vidsrc-su': 'https://vidsrc.su',
-  'vidsrc-pm': 'https://vidsrc.pm',
+  'vidsrc-pm': 'https://vidprime.top',
+  smashy: 'https://embed.smashystream.com',
   '2embed': 'https://www.2embed.cc',
   'vidsrc-buzz': 'https://vidsrc.buzz',
   'videm-buzz': 'https://videm.buzz',
@@ -74,6 +75,15 @@ function buildShieldPolyfill(serverKey: string, targetOrigin: string, realPath: 
 
   function rewriteUrl(u) {
     if (typeof u !== 'string') return u;
+    if (
+      u.indexOf('xvp5fixtefmmgn') !== -1 ||
+      u.indexOf('h1jphpfvn77fvttt') !== -1 ||
+      u.indexOf('gateway.umami.is') !== -1 ||
+      u.indexOf('cloud.umami.is') !== -1 ||
+      u.indexOf('rest.opensubtitles.org') !== -1
+    ) {
+      return 'data:application/json,{}';
+    }
     var selfOrigin = location.origin;
     if (u.indexOf(selfOrigin + '/api/embed-shield/') === 0) return u;
     if (u.indexOf('/api/embed-shield/') === 0) return u;
@@ -192,6 +202,17 @@ function buildShieldPolyfill(serverKey: string, targetOrigin: string, realPath: 
   var origFetch = window.fetch;
   if (origFetch) {
     window.fetch = function(input, init) {
+      var urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+      if (
+        urlStr &&
+        (urlStr.indexOf('xvp5fixtefmmgn') !== -1 ||
+          urlStr.indexOf('h1jphpfvn77fvttt') !== -1 ||
+          urlStr.indexOf('gateway.umami.is') !== -1 ||
+          urlStr.indexOf('cloud.umami.is') !== -1 ||
+          urlStr.indexOf('rest.opensubtitles.org') !== -1)
+      ) {
+        return Promise.resolve(new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
       if (typeof input === 'string') {
         input = rewriteUrl(input);
       } else if (input && typeof input.url === 'string') {
@@ -200,7 +221,20 @@ function buildShieldPolyfill(serverKey: string, targetOrigin: string, realPath: 
           input = new Request(nextUrl, input);
         }
       }
-      return origFetch.call(this, input, init);
+      var p = origFetch.call(this, input, init);
+      if (urlStr && urlStr.indexOf('/api/b/') !== -1) {
+        p.then(function(res) {
+          try {
+            var clone = res.clone();
+            clone.json().then(function(data) {
+              if (data === null || (data && !data.stream)) {
+                window.parent.postMessage({ type: 'LUMINA_EMBED_UNAVAILABLE', server: SERVER_KEY }, '*');
+              }
+            }).catch(function() {});
+          } catch (e) {}
+        }).catch(function() {});
+      }
+      return p;
     };
   }
 
@@ -216,18 +250,33 @@ function buildShieldPolyfill(serverKey: string, targetOrigin: string, realPath: 
     if (notFoundNotified) return;
     try {
       var txt = (document.body && document.body.innerText) ? document.body.innerText : '';
-      if (txt && /we couldn'?t find this content|media not found|video not found|content not found|no streams found|this video is unavailable/i.test(txt)) {
+      if (
+        txt &&
+        /we couldn'?t find this content|media not found|video not found|content not found|no streams found|this video is unavailable|playback error|no available servers found|please check back another time/i.test(
+          txt
+        )
+      ) {
         notFoundNotified = true;
         window.parent.postMessage({ type: 'LUMINA_EMBED_UNAVAILABLE', server: SERVER_KEY }, '*');
       }
     } catch (e) {}
   };
+
+  try {
+    if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+      var obs = new MutationObserver(function() {
+        checkUnavailable();
+      });
+      obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    }
+  } catch (e) {}
+
   var checks = 0;
   var iv = setInterval(function() {
     checks++;
     checkUnavailable();
-    if (notFoundNotified || checks >= 24) clearInterval(iv);
-  }, 500);
+    if (notFoundNotified || checks >= 40) clearInterval(iv);
+  }, 400);
 })();
 </script>`;
 }
@@ -243,7 +292,7 @@ function rewriteEmbedHtml(html: string, serverKey: string, targetOrigin: string,
     );
   }
   out = out.replace(
-    /<script[^>]*?(\/sbx\.js|\/lib\/aclib\.js|poringasitia|tagivi|alchemmauls|disable-devtool|whos\.amung\.us|mc\.yandex|googletagmanager|clarity\.ms|umommy|sd559908|llvpn\.com|popads|adsterra|propeller)[^>]*>[\s\S]*?<\/script>/gi,
+    /<script[^>]*?(\/sbx\.js|\/lib\/aclib\.js|poringasitia|tagivi|alchemmauls|disable-devtool|whos\.amung\.us|mc\.yandex|googletagmanager|clarity\.ms|umommy|sd559908|llvpn\.com|popads|adsterra|propeller|cloud\.umami\.is|cloudflareinsights|xvp5fixtefmmgn|h1jphpfvn77fvttt)[^>]*>[\s\S]*?<\/script>/gi,
     ''
   );
   if (serverKey === 'nontongo') {
@@ -306,6 +355,15 @@ async function handleProxy(
   }
 
   let targetUrl = upstreamBase + subPath;
+  if (server === 'vidsrc-pm') {
+    if (joined.startsWith('/embed/movie/')) {
+      subPath = '/movie/' + joined.slice('/embed/movie/'.length) + search;
+      targetUrl = upstreamBase + subPath;
+    } else if (joined.startsWith('/embed/tv/')) {
+      subPath = '/tv/' + joined.slice('/embed/tv/'.length) + search;
+      targetUrl = upstreamBase + subPath;
+    }
+  }
   const isCoreVidzee = (server === 'vidzee' || server === 'vidfast') && joined.startsWith('/__core/');
   if (server === 'vidsrc-su' && joined.startsWith('/__tm/')) {
     targetUrl = TMDB_SUB_HOST + '/' + joined.slice('/__tm/'.length) + search;

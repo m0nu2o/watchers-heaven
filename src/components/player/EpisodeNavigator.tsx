@@ -526,7 +526,7 @@ export function EpisodeNavigator({
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-slate-600 text-[10px] font-semibold">
-                        Lumina
+                        LostInPixels
                       </div>
                     )}
 
