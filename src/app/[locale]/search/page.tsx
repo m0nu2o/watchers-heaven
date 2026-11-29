@@ -1,406 +1,473 @@
 'use client';
+
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import { ApiGateway } from '@/lib/api/gateway';
-import { Search, Loader, AlertCircle, Bot, Sparkles } from 'lucide-react';
+import { Search, Loader, AlertCircle, Sparkles, SlidersHorizontal, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { PosterCard } from '@/components/cards/PosterCard';
 import { useTranslations } from 'next-intl';
 import { filterContentByDubAsync } from '@/lib/audio';
 import { AiChatModal } from '@/components/chat/AiChatModal';
 import { classifyContent, resolveFormat, getPlaybackMediaType, type ClassifiableMedia } from '@/lib/classification';
+import { WORLD_COUNTRIES, WORLD_LANGUAGES, CATALOG_YEARS, ALL_GENRES } from '@/lib/catalog/filters';
 
-const normalizeString = (str: string) => {
-  return str.toLowerCase().replace(/[^a-z0-9]/g, '');
-};
+interface SearchResultItem {
+  id: string | number;
+  title?: string;
+  name?: string;
+  original_title?: string;
+  poster_path?: string | null;
+  vote_average?: number;
+  release_date?: string;
+  first_air_date?: string;
+  media_type?: 'movie' | 'tv';
+  original_language?: string;
+  origin_country?: string[];
+  genre_ids?: number[];
+  hrefOverride?: string;
+  extraBadge?: string;
+}
 
-const getQueryVariations = (q: string): string[] => {
-  const normalized = q.trim();
-  if (!normalized) return [];
-  const variations = [normalized];
-  
-  // If no space, split common prefixes
-  if (!normalized.includes(' ')) {
-    const splitPattern = /^(spider|iron|bat|super|star|dark|john|die|fast|tom|x)(.+)$/i;
-    const match = normalized.match(splitPattern);
-    if (match) {
-      variations.push(`${match[1]} ${match[2]}`);
-    }
-  }
-  return [...new Set(variations)];
-};
+const CONTENT_TYPES = [
+  { id: 'all', label: 'All Types' },
+  { id: 'movie', label: 'Movies' },
+  { id: 'tv', label: 'TV Series' },
+  { id: 'anime', label: 'Anime Series' },
+  { id: 'anime-movie', label: 'Anime Movies' },
+  { id: 'cartoon', label: 'Cartoons & Animation' },
+  { id: 'donghua', label: 'Donghua' },
+  { id: 'korean-animation', label: 'Korean Animation' },
+  { id: 'documentary', label: 'Documentaries' },
+];
 
 export default function SearchPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const t = useTranslations('Search');
 
   const initialQuery = searchParams.get('q') || '';
   const initialAudio = (searchParams.get('audio') as 'all' | 'hindi' | 'english' | 'both') || 'all';
+  const initialType = searchParams.get('type') || 'all';
+  const initialCountry = searchParams.get('country') || '';
+  const initialLanguage = searchParams.get('language') || '';
+  const initialGenre = searchParams.get('genre') || 'all';
+  const initialYear = searchParams.get('year') || '';
 
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<Record<string, unknown>[]>([]);
-  const [trending, setTrending] = useState<Record<string, unknown>[]>([]);
+  const [contentType, setContentType] = useState(initialType);
+  const [country, setCountry] = useState(initialCountry);
+  const [language, setLanguage] = useState(initialLanguage);
+  const [genre, setGenre] = useState(initialGenre);
+  const [year, setYear] = useState(initialYear);
+  const [sortBy, setSortBy] = useState('popularity.desc');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalResults, setTotalResults] = useState(0);
+
+  const [results, setResults] = useState<SearchResultItem[]>([]);
+  const [filteredResults, setFilteredResults] = useState<SearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [filteringDub, setFilteringDub] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
+
   const [dubFilter, setDubFilterState] = useState<'all' | 'hindi' | 'english' | 'both'>(
     ['all', 'hindi', 'english', 'both'].includes(initialAudio) ? initialAudio : 'all'
   );
 
-  const [filteredResults, setFilteredResults] = useState<Record<string, unknown>[]>([]);
-  const [filteredTrending, setFilteredTrending] = useState<Record<string, unknown>[]>([]);
-  const [filteringResults, setFilteringResults] = useState(false);
-  const [filteringTrending, setFilteringTrending] = useState(false);
-  const [isAiOpen, setIsAiOpen] = useState(false);
-  
-  const t = useTranslations('Search');
-
-  const updateUrlParams = useCallback(
-    (newQuery: string, newFilter: 'all' | 'hindi' | 'english' | 'both') => {
+  const syncUrl = useCallback(
+    (overrides?: Partial<Record<string, string>>) => {
       const params = new URLSearchParams();
-      if (newQuery.trim()) params.set('q', newQuery.trim());
-      if (newFilter !== 'all') params.set('audio', newFilter);
+      const qVal = overrides?.q ?? query;
+      const aVal = overrides?.audio ?? dubFilter;
+      const tVal = overrides?.type ?? contentType;
+      const cVal = overrides?.country ?? country;
+      const lVal = overrides?.language ?? language;
+      const gVal = overrides?.genre ?? genre;
+      const yVal = overrides?.year ?? year;
+
+      if (qVal.trim()) params.set('q', qVal.trim());
+      if (aVal !== 'all') params.set('audio', aVal);
+      if (tVal !== 'all') params.set('type', tVal);
+      if (cVal) params.set('country', cVal);
+      if (lVal) params.set('language', lVal);
+      if (gVal !== 'all') params.set('genre', gVal);
+      if (yVal) params.set('year', yVal);
+
       const str = params.toString();
       router.replace(str ? `${pathname}?${str}` : pathname, { scroll: false });
     },
-    [pathname, router]
+    [query, dubFilter, contentType, country, language, genre, year, pathname, router]
   );
 
-  const handleSetDubFilter = (newFilter: 'all' | 'hindi' | 'english' | 'both') => {
-    setDubFilterState(newFilter);
-    updateUrlParams(query, newFilter);
-  };
-
-  // Load trending or language-specific preview
   useEffect(() => {
-    let isMounted = true;
-    async function loadCatalog() {
-      try {
-        setFilteringTrending(true);
-        if (dubFilter === 'hindi') {
-          // Direct fetch of top popular Hindi catalog
-          const [moviesRes, tvRes] = await Promise.all([
-            ApiGateway.fetchTmdb<{ results: Record<string, unknown>[] }>('/discover/movie', {
-              with_original_language: 'hi',
-              sort_by: 'popularity.desc',
-            }).catch(() => ({ results: [] })),
-            ApiGateway.fetchTmdb<{ results: Record<string, unknown>[] }>('/discover/tv', {
-              with_original_language: 'hi',
-              sort_by: 'popularity.desc',
-            }).catch(() => ({ results: [] })),
-          ]);
-          
-          if (!isMounted) return;
-          const merged = [...(moviesRes.results || []), ...(tvRes.results || [])]
-            .filter((item) => item.poster_path)
-            .slice(0, 18);
-          setFilteredTrending(merged);
-          setTrending(merged);
-          return;
-        }
-
-        if (dubFilter === 'english') {
-          const moviesRes = await ApiGateway.fetchTmdb<{ results: Record<string, unknown>[] }>('/discover/movie', {
-            with_original_language: 'en',
-            sort_by: 'popularity.desc',
-          }).catch(() => ({ results: [] }));
-
-          if (!isMounted) return;
-          const merged = (moviesRes.results || []).filter((item) => item.poster_path).slice(0, 18);
-          setFilteredTrending(merged);
-          setTrending(merged);
-          return;
-        }
-
-        // Default 'all'
-        const data = await ApiGateway.fetchTmdb<{ results: Record<string, unknown>[] }>('/trending/movie/week');
-        if (!isMounted) return;
-        if (data.results) {
-          const list = data.results.slice(0, 18);
-          setTrending(list);
-          setFilteredTrending(list);
-        }
-      } catch (err) {
-        console.warn('Catalog fetch failed:', err instanceof Error ? err.message : err);
-      } finally {
-        if (isMounted) setFilteringTrending(false);
-      }
-    }
-    loadCatalog();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [dubFilter]);
-
-  useEffect(() => {
-    if (!query.trim()) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setResults([]);
-      setError(null);
-      return;
-    }
+    let cancelled = false;
     const timer = setTimeout(async () => {
       setLoading(true);
       setError(null);
       try {
-        const variations = getQueryVariations(query);
-        const fetches = variations.map(v => 
-          ApiGateway.fetchTmdb<{ results: Record<string, unknown>[] }>('/search/multi', { query: v }).catch(() => ({ results: [] as Record<string, unknown>[] }))
-        );
-        const responses = await Promise.all(fetches);
-        
-        // Merge results
-        const allResults = responses.flatMap(res => res.results || []);
-        
-        // Remove duplicates
-        const uniqueResultsMap = new Map<unknown, Record<string, unknown>>();
-        allResults.forEach(item => {
-          if (item && item.id) {
-            uniqueResultsMap.set(item.id, item);
-          }
+        const sp = new URLSearchParams({
+          page: String(page),
+          type: contentType,
+          genre,
+          sort: query.trim() ? 'relevance' : sortBy,
         });
-        let merged = Array.from(uniqueResultsMap.values());
+        if (query.trim()) sp.set('q', query.trim());
+        if (country) sp.set('country', country);
+        if (language) sp.set('language', language);
+        if (year) sp.set('year', year);
 
-        // Token-based matching & precision ranking
-        const normQuery = normalizeString(query);
-        const queryTokens = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+        const res = await fetch(`/api/search/global?${sp.toString()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (cancelled) return;
 
-        merged = merged.filter((item) => {
-          if (!item.poster_path) return false;
-          const title = ((item.title as string) || (item.name as string) || '').toLowerCase();
-          const originalTitle = ((item.original_title as string) || (item.original_name as string) || '').toLowerCase();
-          const combined = `${title} ${originalTitle}`;
-
-          const matchesNormalized =
-            normalizeString(title).includes(normQuery) ||
-            normalizeString(originalTitle).includes(normQuery);
-          const matchesTokens =
-            queryTokens.length > 0 && queryTokens.every((token) => combined.includes(token));
-
-          return matchesNormalized || matchesTokens;
-        });
-
-        setResults(merged);
+        setResults(Array.isArray(data.results) ? data.results : []);
+        setTotalPages(data.totalPages || 1);
+        setTotalResults(data.totalResults || 0);
       } catch (err) {
-        console.warn('Search query failed:', err instanceof Error ? err.message : err);
-        setError('Connection timed out or returned an error. Please adjust your query or check your connection.');
-      } finally {
-        setLoading(false);
-      }
-    }, 350); // Fast 350ms debounce
-
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  // Async filter search results whenever results or dubFilter changes
-  useEffect(() => {
-    let isMounted = true;
-    if (dubFilter === 'all') {
-      setFilteredResults(results);
-      setFilteringResults(false);
-      return;
-    }
-
-    setFilteringResults(true);
-    filterContentByDubAsync(results, dubFilter)
-      .then((filtered) => {
-        if (isMounted) {
-          setFilteredResults(filtered);
-          setFilteringResults(false);
+        if (!cancelled) {
+          console.warn('Global search failed:', err);
+          setError('Search timed out or encountered an error. Please try again.');
         }
-      })
-      .catch((err) => {
-        console.warn('Filter results error:', err);
-      if (isMounted) {
-        // Keep search usable when optional audio verification is unavailable.
-        setFilteredResults(results);
-        setFilteringResults(false);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      });
+    }, query.trim() ? 300 : 80);
 
     return () => {
-      isMounted = false;
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, contentType, country, language, genre, year, sortBy, page]);
+
+  // Optional audio dub filter
+  useEffect(() => {
+    let mounted = true;
+    if (dubFilter === 'all') {
+      setFilteredResults(results);
+      setFilteringDub(false);
+      return;
+    }
+    setFilteringDub(true);
+    filterContentByDubAsync(results as unknown as Record<string, unknown>[], dubFilter)
+      .then((filtered) => {
+        if (mounted) {
+          setFilteredResults(filtered as unknown as SearchResultItem[]);
+          setFilteringDub(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setFilteredResults(results);
+          setFilteringDub(false);
+        }
+      });
+    return () => {
+      mounted = false;
     };
   }, [results, dubFilter]);
 
+  const clearAllFilters = () => {
+    setContentType('all');
+    setCountry('');
+    setLanguage('');
+    setGenre('all');
+    setYear('');
+    setDubFilterState('all');
+    setSortBy('popularity.desc');
+    setPage(1);
+    syncUrl({ type: 'all', country: '', language: '', genre: 'all', year: '', audio: 'all' });
+  };
+
+  const hasFilters =
+    contentType !== 'all' || Boolean(country) || Boolean(language) || genre !== 'all' || Boolean(year) || dubFilter !== 'all';
+
   return (
     <div className="min-h-screen py-10 px-4 md:px-8 bg-[var(--color-main)] animate-lumina-fade-in">
-      <div className="max-w-6xl mx-auto space-y-8">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold text-slate-800 dark:text-white">{t('title')}</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">{t('subtitle')}</p>
+            <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
+              Search worldwide movies, TV series, anime, cartoons, donghua, actors &amp; directors across TMDB, AniList &amp; TVMaze.
+            </p>
           </div>
           <button
             onClick={() => setIsAiOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 transition-all w-fit cursor-pointer hover:scale-105 active:scale-95"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 transition-all w-fit cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
             <span>Ask Lumina AI Copilot</span>
           </button>
         </div>
 
-        {/* Input bar */}
-        <div className="relative max-w-xl">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <input
-            type="text"
-            placeholder={t('placeholder')}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              updateUrlParams(e.target.value, dubFilter);
-            }}
-            className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-500 text-slate-900 dark:text-slate-100 shadow-sm transition-colors text-base"
-          />
+        {/* Search Input + Filter Toggle */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search any movie, series, anime, cartoon, actor, director..."
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+                syncUrl({ q: e.target.value });
+              }}
+              className="w-full pl-12 pr-10 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-500 text-slate-900 dark:text-slate-100 shadow-sm text-base"
+            />
+            {query && (
+              <button
+                onClick={() => {
+                  setQuery('');
+                  setPage(1);
+                  syncUrl({ q: '' });
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                aria-label="Clear search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={() => setShowFilters((v) => !v)}
+            className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border text-xs font-bold transition cursor-pointer ${
+              showFilters || hasFilters
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            Worldwide Filters
+          </button>
         </div>
 
-        {/* Audio / Dub Filter Bar */}
+        {/* Content Type Pills */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mr-1">
-            Audio / Dub:
-          </span>
-          {[
-            { id: 'all', label: 'All' },
-            { id: 'hindi', label: '🇮🇳 Hindi Dub' },
-            { id: 'english', label: '🇬🇧 English Dub' },
-            { id: 'both', label: 'Hindi + English Dub' },
-          ].map((btn) => (
+          {CONTENT_TYPES.map((ct) => (
             <button
-              key={btn.id}
-              onClick={() => handleSetDubFilter(btn.id as 'all' | 'hindi' | 'english' | 'both')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                dubFilter === btn.id
-                  ? 'bg-accent-blue text-white shadow-blue-500/20 shadow-md'
-                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-blue-400/40 hover:text-slate-900 dark:hover:text-white'
+              key={ct.id}
+              onClick={() => {
+                setContentType(ct.id);
+                setPage(1);
+                syncUrl({ type: ct.id });
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                contentType === ct.id
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-blue-500/40'
               }`}
             >
-              {btn.label}
+              {ct.label}
             </button>
           ))}
         </div>
 
-        {error && (
-          <div className="flex items-center gap-3 p-4 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/50 rounded-2xl text-red-600 dark:text-red-400 text-sm">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <div className="flex-1">{error}</div>
-            <button
-              onClick={() => {
-                const current = query;
-                setQuery('');
-                setTimeout(() => setQuery(current), 50);
+        {/* Advanced Worldwide Filters Panel */}
+        {showFilters && (
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            <select
+              value={country}
+              onChange={(e) => {
+                setCountry(e.target.value);
+                setPage(1);
+                syncUrl({ country: e.target.value });
               }}
-              className="px-3 py-1.5 bg-red-100 dark:bg-red-900/40 hover:bg-red-200 dark:hover:bg-red-900/60 rounded-xl text-xs font-bold transition"
+              aria-label="Country"
+              className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
-              Retry
-            </button>
+              {WORLD_COUNTRIES.map((c) => (
+                <option key={c.code || 'all'} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value);
+                setPage(1);
+                syncUrl({ language: e.target.value });
+              }}
+              aria-label="Language"
+              className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              {WORLD_LANGUAGES.map((l) => (
+                <option key={l.code || 'all'} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={genre}
+              onChange={(e) => {
+                setGenre(e.target.value);
+                setPage(1);
+                syncUrl({ genre: e.target.value });
+              }}
+              aria-label="Genre"
+              className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              {ALL_GENRES.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={year}
+              onChange={(e) => {
+                setYear(e.target.value);
+                setPage(1);
+                syncUrl({ year: e.target.value });
+              }}
+              aria-label="Year"
+              className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              <option value="">All Years</option>
+              {CATALOG_YEARS.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={dubFilter}
+              onChange={(e) => {
+                const v = e.target.value as 'all' | 'hindi' | 'english' | 'both';
+                setDubFilterState(v);
+                syncUrl({ audio: v });
+              }}
+              aria-label="Audio Language"
+              className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              <option value="all">All Audio</option>
+              <option value="hindi">Hindi Audio</option>
+              <option value="english">English Audio</option>
+              <option value="both">Dual / Both</option>
+            </select>
+
+            <div className="flex gap-2">
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Sort"
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                <option value="popularity.desc">Most Popular</option>
+                <option value="vote_average.desc">Highest Rated</option>
+                <option value="release_date.desc">Newest</option>
+              </select>
+              {hasFilters && (
+                <button
+                  onClick={clearAllFilters}
+                  className="px-3 py-2 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold hover:bg-rose-500/20"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
         )}
 
-        {loading || filteringResults ? (
-          <div className="flex min-h-56 items-center justify-center py-20" aria-live="polite">
-            <Loader className="w-8 h-8 animate-spin text-accent-blue" />
-          </div>
-        ) : query.trim() ? (
-          (() => {
-            if (filteredResults.length > 0) {
-              return (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                  {filteredResults.map((item) => {
-                    const classifiable = item as ClassifiableMedia;
-                    const category = classifyContent(classifiable);
-                    const format = resolveFormat(classifiable);
-                    const itemType = getPlaybackMediaType(category, format);
+        {/* Status Bar */}
+        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>
+            {query.trim()
+              ? `Showing ${filteredResults.length} results (Page ${page} of ${totalPages}${totalResults > 0 ? ` • ~${totalResults.toLocaleString()} matches` : ''})`
+              : `Worldwide Discovery Catalog • Page ${page} of ${totalPages}`}
+          </span>
+          {filteringDub && (
+            <span className="flex items-center gap-1.5 text-blue-400">
+              <Loader className="w-3.5 h-3.5 animate-spin" /> Checking audio availability...
+            </span>
+          )}
+        </div>
 
-                    return (
-                      <PosterCard
-                        key={item.id as number}
-                        id={item.id as number}
-                        title={(item.title as string) || (item.name as string)}
-                        posterPath={item.poster_path as string}
-                        rating={item.vote_average as number}
-                        year={
-                          item.release_date
-                            ? (item.release_date as string).split('-')[0]
-                            : item.first_air_date
-                            ? (item.first_air_date as string).split('-')[0]
-                            : ''
-                        }
-                        type={itemType}
-                        category={category}
-                      />
-                    );
-                  })}
-                </div>
-              );
-            }
-            if (results.length > 0 && dubFilter !== 'all') {
-              return (
-                <div className="text-center py-20 space-y-3 animate-lumina-fade-in">
-                  <p className="text-slate-400 text-sm">No results match the selected Dub filter.</p>
-                  <p className="text-slate-500 text-xs">Try All or choose a title with a verified audio track.</p>
-                  <button
-                    onClick={() => handleSetDubFilter('all')}
-                    className="px-4 py-2 bg-accent-blue text-white rounded-xl text-xs font-bold hover:bg-blue-600 transition cursor-pointer"
-                  >
-                    Reset Audio Filter
-                  </button>
-                </div>
-              );
-            }
-            return (
-              <div className="text-center py-20 space-y-2 text-slate-400 animate-lumina-fade-in">
-                <p>{t('noResults', { query })}</p>
-                <p className="text-xs text-slate-500">Try a shorter title or check the spelling.</p>
+        {/* Results Grid */}
+        {loading ? (
+          <div className="flex justify-center py-24">
+            <Loader className="w-8 h-8 animate-spin text-blue-500" />
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+            <AlertCircle className="w-10 h-10 text-amber-500" />
+            <p className="text-sm text-slate-500 dark:text-slate-400">{error}</p>
+          </div>
+        ) : filteredResults.length > 0 ? (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              {filteredResults.map((item) => {
+                const classifiable = item as unknown as ClassifiableMedia;
+                const category = classifyContent(classifiable);
+                const format = resolveFormat(classifiable);
+                const itemType = getPlaybackMediaType(category, format);
+
+                return (
+                  <PosterCard
+                    key={`${item.media_type}-${item.id}`}
+                    id={item.id}
+                    title={item.title || item.name || 'Untitled'}
+                    posterPath={item.poster_path || ''}
+                    rating={item.vote_average}
+                    year={(item.release_date || item.first_air_date || '').slice(0, 4)}
+                    type={itemType}
+                    category={item.hrefOverride ? undefined : category}
+                    hrefOverride={item.hrefOverride}
+                    extraBadge={item.extraBadge}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-6">
+                <button
+                  onClick={() => {
+                    setPage((p) => Math.max(1, p - 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  disabled={page <= 1}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" /> Previous
+                </button>
+                <span className="text-xs font-bold text-slate-500">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  onClick={() => {
+                    setPage((p) => Math.min(totalPages, p + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  disabled={page >= totalPages}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                >
+                  Next <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-            );
-          })()
-        ) : !error && (
-          (() => {
-            return (
-              <div className="space-y-5">
-                <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                  {t('trending')}
-                  {filteringTrending && <Loader className="w-4 h-4 animate-spin text-accent-blue" />}
-                </h2>
-                {filteredTrending.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                    {filteredTrending.map((item) => (
-                      <PosterCard
-                        key={item.id as number}
-                        id={item.id as number}
-                        title={(item.title as string) || (item.name as string)}
-                        posterPath={item.poster_path as string}
-                        rating={item.vote_average as number}
-                        year={
-                          item.release_date
-                            ? (item.release_date as string).split('-')[0]
-                            : item.first_air_date
-                            ? (item.first_air_date as string).split('-')[0]
-                            : ''
-                        }
-                        type={item.media_type === 'tv' ? 'tv' : 'movie'}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-12 space-y-3">
-                    <p className="text-slate-400 text-sm">No trending titles match the selected Dub filter.</p>
-                    <button
-                      onClick={() => handleSetDubFilter('all')}
-                      className="px-4 py-2 bg-accent-blue text-white rounded-xl text-xs font-bold hover:bg-blue-600 transition cursor-pointer"
-                    >
-                      Reset Audio Filter
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })()
+            )}
+          </>
+        ) : (
+          <div className="text-center py-20 text-slate-500 dark:text-slate-400">
+            No titles found matching your filters. Try broadening your query or clearing filters.
+          </div>
         )}
       </div>
 
-      {/* Lumina AI Chat Copilot Modal */}
       <AiChatModal isOpen={isAiOpen} onClose={() => setIsAiOpen(false)} />
     </div>
   );

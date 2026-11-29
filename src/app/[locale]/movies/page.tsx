@@ -4,6 +4,7 @@ import { ApiGateway } from '@/lib/api/gateway';
 import { PosterCard } from '@/components/cards/PosterCard';
 import { Film, Loader, Search, X, ChevronDown, SlidersHorizontal, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { CATALOG_YEARS, WORLD_COUNTRIES, WORLD_LANGUAGES } from '@/lib/catalog/filters';
 
 const MOVIE_GENRES = [
   { id: '28', name: 'Action' },
@@ -26,7 +27,7 @@ const MOVIE_GENRES = [
   { id: '37', name: 'Western' },
 ];
 
-const YEARS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016', '2015'];
+const YEARS = CATALOG_YEARS;
 
 const ITEMS_PER_PAGE = 20;
 
@@ -104,16 +105,32 @@ export default function MoviesPage() {
           params.with_genres = selectedGenres.join(',');
         }
         if (selectedYear) {
-          params.primary_release_year = selectedYear;
+          if (/^\d{4}s$/.test(selectedYear)) {
+            const dec = Number(selectedYear.slice(0, 4));
+            params['primary_release_date.gte'] = `${dec}-01-01`;
+            params['primary_release_date.lte'] = `${dec + 9}-12-31`;
+          } else {
+            params.primary_release_year = selectedYear;
+          }
         }
         if (selectedIndustry === 'hollywood') {
           params.with_original_language = 'en';
         } else if (selectedIndustry === 'bollywood') {
           params.with_original_language = 'hi';
+        } else if (selectedIndustry === 'south-indian') {
+          params.with_original_language = 'ta|te|ml|kn';
+        } else if (selectedIndustry === 'korean') {
+          params.with_original_language = 'ko';
+        } else if (selectedIndustry === 'japanese') {
+          params.with_original_language = 'ja';
+        } else if (selectedIndustry === 'european') {
+          params.with_original_language = 'fr|de|es|it';
+        } else if (selectedIndustry === 'documentary') {
+          params.with_genres = selectedGenres.length > 0 ? `${selectedGenres.join(',')},99` : '99';
         }
-        // For highest rated, require a minimum vote count
+        // Lower threshold so international, indie, and classic films still appear
         if (sortBy === 'vote_average.desc') {
-          params['vote_count.gte'] = '200';
+          params['vote_count.gte'] = '10';
         }
 
         const data = await ApiGateway.fetchTmdb<{ results: Record<string, unknown>[]; total_pages: number }>('/discover/movie', params);
@@ -229,11 +246,16 @@ export default function MoviesPage() {
             {/* Industry — Chips */}
             <div className="space-y-2.5">
               <h3 className="text-[10px] font-black tracking-[0.2em] text-slate-400 dark:text-slate-400 uppercase">{tFil('industry')}</h3>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {[
                   { id: '', name: tFil('allIndustries') },
                   { id: 'hollywood', name: tFil('hollywood') },
-                  { id: 'bollywood', name: tFil('bollywood') }
+                  { id: 'bollywood', name: tFil('bollywood') },
+                  { id: 'south-indian', name: 'South Indian' },
+                  { id: 'korean', name: 'Korean' },
+                  { id: 'japanese', name: 'Japanese' },
+                  { id: 'european', name: 'European' },
+                  { id: 'documentary', name: 'Documentaries' },
                 ].map(ind => (
                   <button
                     key={ind.id}

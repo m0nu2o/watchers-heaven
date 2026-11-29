@@ -22,7 +22,9 @@ export type ContentCategory =
   | 'anime'
   | 'anime-movie'
   | 'donghua'
+  | 'korean-animation'
   | 'cartoon'
+  | 'documentary'
   | 'hollywood'
   | 'bollywood'
   | 'international-movie'
@@ -154,9 +156,17 @@ export function classifyContent(item: ClassifiableMedia): ContentCategory {
     if (lang === 'zh' || countries.includes('CN') || countries.includes('TW') || countries.includes('HK')) {
       return 'donghua';
     }
-    // Any non-Japanese, non-Chinese animation is Western Cartoons and Animation
-    // (e.g. Toy Story, Shrek, The Simpsons, Arcane, Avatar)
+    // Korean Animation (Aeni)
+    if (lang === 'ko' || countries.includes('KR')) {
+      return 'korean-animation';
+    }
+    // Western & International Cartoons / Animation (2D, 3D, Stop-Motion, Kids, Adult Animation)
     return 'cartoon';
+  }
+
+  // ── 1b. DOCUMENTARY ──
+  if (extractGenreIds(item).includes(99)) {
+    return 'documentary';
   }
 
   // ── 2. LIVE-ACTION TV TAXONOMY ──
@@ -212,7 +222,9 @@ export function getPlaybackMediaType(category: ContentCategory, format: 'movie' 
     case 'anime-movie':
       // Anime movies are feature films; they can route to anime or movie providers based on ID
       return 'movie';
+    case 'korean-animation':
     case 'cartoon':
+    case 'documentary':
       return format === 'tv' ? 'tv' : 'movie';
     case 'kdrama':
     case 'cdrama':
@@ -268,13 +280,29 @@ export function getCategoryBadge(category: ContentCategory): CategoryBadgeInfo {
         icon: '🎬',
         badgeClass: 'bg-rose-600/80 text-white shadow-rose-600/20 border-rose-400/30',
       };
+    case 'korean-animation':
+      return {
+        category,
+        label: 'Korean Animation',
+        shortLabel: 'K-ANIMATION',
+        icon: '🇰🇷',
+        badgeClass: 'bg-sky-500/80 text-white shadow-sky-500/20 border-sky-400/30',
+      };
     case 'cartoon':
       return {
         category,
-        label: 'Animation',
+        label: 'Cartoons & Animation',
         shortLabel: 'ANIMATION',
         icon: '🎨',
         badgeClass: 'bg-amber-500/80 text-white shadow-amber-500/20 border-amber-400/30',
+      };
+    case 'documentary':
+      return {
+        category,
+        label: 'Documentary',
+        shortLabel: 'DOC',
+        icon: '🎥',
+        badgeClass: 'bg-teal-600/80 text-white shadow-teal-600/20 border-teal-400/30',
       };
     case 'kdrama':
       return {

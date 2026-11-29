@@ -73,7 +73,7 @@ export default function AnimePage() {
   const [totalPages, setTotalPages] = useState(1);
 
   // Filter state
-  const [animationTab, setAnimationTab] = useState<'anime' | 'donghua' | 'all'>('anime');
+  const [animationTab, setAnimationTab] = useState<'anime' | 'anime-movie' | 'donghua' | 'korean-animation' | 'ova' | 'all'>('anime');
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
   const [selectedYear, setSelectedYear] = useState('');
   const [sortBy, setSortBy] = useState('popularity.desc');
@@ -153,30 +153,60 @@ export default function AnimePage() {
           setShows(filtered.slice(0, ITEMS_PER_PAGE));
           setTotalPages(Math.min(data.total_pages || 1, 500));
         }
+      } else if (animationTab === 'ova') {
+        const res = await fetch(
+          `/api/catalog/external?source=anilist&format=OVA&page=${currentPage}${searchQuery.trim() ? `&q=${encodeURIComponent(searchQuery.trim())}` : ''}`
+        );
+        const data = res.ok ? await res.json() : { results: [], totalPages: 1 };
+        const mapped: AnimeShow[] = (data.results || []).map((r: any) => ({
+          id: r.id,
+          name: r.title,
+          poster_path: r.poster_path,
+          vote_average: r.vote_average,
+          first_air_date: r.year ? `${r.year}-01-01` : undefined,
+          original_language: 'ja',
+        }));
+        setShows(mapped);
+        setTotalPages(data.totalPages || 1);
       } else {
         const genres = selectedGenre === 'all' ? ['16'] : ['16', selectedGenre];
-        const langParam = animationTab === 'anime' ? 'ja' : animationTab === 'donghua' ? 'zh' : 'ja|zh';
+        const isMovieTab = animationTab === 'anime-movie';
+        const langParam =
+          animationTab === 'anime' || isMovieTab
+            ? 'ja'
+            : animationTab === 'donghua'
+            ? 'zh'
+            : animationTab === 'korean-animation'
+            ? 'ko'
+            : 'ja|zh|ko';
         const fetchParams: Record<string, string> = {
           page: String(currentPage),
-          sort_by: sortBy,
+          sort_by: sortBy === 'first_air_date.desc' && isMovieTab ? 'primary_release_date.desc' : sortBy,
           with_genres: genres.join(','),
           with_original_language: langParam,
           include_adult: 'false',
         };
 
         if (selectedYear) {
-          fetchParams.first_air_date_year = selectedYear;
+          if (isMovieTab) fetchParams.primary_release_year = selectedYear;
+          else fetchParams.first_air_date_year = selectedYear;
         }
         if (sortBy === 'vote_average.desc') {
-          fetchParams['vote_count.gte'] = '50';
+          fetchParams['vote_count.gte'] = '5';
         }
 
-        const data = await ApiGateway.fetchTmdb<{ results: AnimeShow[]; total_pages: number }>(
-          '/discover/tv',
+        const data = await ApiGateway.fetchTmdb<{ results: any[]; total_pages: number }>(
+          isMovieTab ? '/discover/movie' : '/discover/tv',
           fetchParams
         );
         if (data.results) {
-          setShows(data.results.slice(0, ITEMS_PER_PAGE));
+          setShows(
+            data.results.slice(0, ITEMS_PER_PAGE).map((r) => ({
+              ...r,
+              name: r.name || r.title,
+              first_air_date: r.first_air_date || r.release_date,
+            }))
+          );
           setTotalPages(Math.min(data.total_pages || 1, 500));
         }
       }
@@ -474,6 +504,21 @@ export default function AnimePage() {
               <button
                 type="button"
                 onClick={() => {
+                  setAnimationTab('anime-movie');
+                  setCurrentPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  animationTab === 'anime-movie'
+                    ? 'bg-rose-600 text-white shadow-md'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span>🎬</span>
+                <span>Movies</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setAnimationTab('donghua');
                   setCurrentPage(1);
                 }}
@@ -485,6 +530,36 @@ export default function AnimePage() {
               >
                 <span>🇨🇳</span>
                 <span>Donghua</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAnimationTab('korean-animation');
+                  setCurrentPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  animationTab === 'korean-animation'
+                    ? 'bg-sky-600 text-white shadow-md'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span>🇰🇷</span>
+                <span>Korean</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAnimationTab('ova');
+                  setCurrentPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  animationTab === 'ova'
+                    ? 'bg-purple-600 text-white shadow-md'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span>📀</span>
+                <span>OVAs</span>
               </button>
               <button
                 type="button"

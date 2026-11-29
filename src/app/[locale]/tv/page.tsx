@@ -4,6 +4,7 @@ import { ApiGateway } from '@/lib/api/gateway';
 import { PosterCard } from '@/components/cards/PosterCard';
 import { Tv, Loader, Search, X, ChevronDown, SlidersHorizontal, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { CATALOG_YEARS } from '@/lib/catalog/filters';
 
 const TV_GENRES = [
   { id: '10759', name: 'Action & Adventure' },
@@ -23,7 +24,7 @@ const TV_GENRES = [
   { id: '37', name: 'Western' },
 ];
 
-const YEARS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016', '2015'];
+const YEARS = CATALOG_YEARS;
 
 const ITEMS_PER_PAGE = 20;
 
@@ -124,7 +125,7 @@ export default function TvShowsPage() {
           params.with_original_language = 'tr';
         }
         if (sortBy === 'vote_average.desc') {
-          params['vote_count.gte'] = '200';
+          params['vote_count.gte'] = '10';
         }
 
         const data = await ApiGateway.fetchTmdb<{ results: Record<string, unknown>[]; total_pages: number }>('/discover/tv', params);

@@ -11,6 +11,7 @@ import {
   getPlaybackMediaType,
   type ClassifiableMedia,
 } from '@/lib/classification';
+import { WORLD_COUNTRIES, WORLD_LANGUAGES, CATALOG_YEARS, ALL_GENRES } from '@/lib/catalog/filters';
 
 interface MediaItem {
   id: number | string;
@@ -37,6 +38,7 @@ const CATEGORIES = [
   { id: 'donghua', label: 'Donghua' },
   { id: 'anime-movie', label: 'Anime Movies' },
   { id: 'animation', label: 'Cartoons & Animation' },
+  { id: 'korean-animation', label: 'Korean Animation' },
   { id: 'hindi-web-series', label: 'Hindi Web Series' },
   { id: 'hindi-serials', label: 'Hindi Serials' },
   { id: 'bollywood', label: 'Bollywood' },
@@ -83,6 +85,8 @@ function ExploreContent() {
   const [activeType, setActiveType] = useState<string>(initialType);
   const [selectedGenre, setSelectedGenre] = useState<string>(initialGenre);
   const [selectedYear, setSelectedYear] = useState<string>(initialYear);
+  const [selectedCountry, setSelectedCountry] = useState<string>(searchParams.get('country') || '');
+  const [selectedLanguage, setSelectedLanguage] = useState<string>(searchParams.get('language') || '');
   const [dubFilter, setDubFilter] = useState<'all' | 'hindi' | 'english' | 'both'>(
     initialAudio === 'hi' || initialAudio === 'hindi'
       ? 'hindi'
@@ -117,12 +121,26 @@ function ExploreContent() {
         if (selectedGenre !== 'all') {
           queryParams.with_genres = selectedGenre;
         }
+        if (selectedCountry) {
+          queryParams.with_origin_country = selectedCountry;
+        }
+        if (selectedLanguage) {
+          queryParams.with_original_language = selectedLanguage;
+        }
         if (selectedYear !== 'all') {
-          queryParams.primary_release_year = selectedYear;
-          queryParams.first_air_date_year = selectedYear;
+          if (/^\d{4}s$/.test(selectedYear)) {
+            const dec = Number(selectedYear.slice(0, 4));
+            queryParams['primary_release_date.gte'] = `${dec}-01-01`;
+            queryParams['primary_release_date.lte'] = `${dec + 9}-12-31`;
+            queryParams['first_air_date.gte'] = `${dec}-01-01`;
+            queryParams['first_air_date.lte'] = `${dec + 9}-12-31`;
+          } else {
+            queryParams.primary_release_year = selectedYear;
+            queryParams.first_air_date_year = selectedYear;
+          }
         }
 
-        // External Multi-API catalogs (AniList, MAL/Jikan, TVMaze) — open directly in single player
+        // External Multi-API catalogs (AniList, MAL/Jikan, TVMaze) — full pagination & search
         if (activeType === 'anilist-trending' || activeType === 'mal-top' || activeType === 'tvmaze-shows') {
           const source =
             activeType === 'anilist-trending'
@@ -130,8 +148,17 @@ function ExploreContent() {
               : activeType === 'mal-top'
               ? 'jikan'
               : 'tvmaze';
-          const res = await fetch(`/api/catalog/external?source=${source}&kind=trending`);
-          const data = res.ok ? await res.json() : { results: [] };
+          const extSp = new URLSearchParams({
+            source,
+            kind: 'trending',
+            page: String(page),
+          });
+          if (searchQuery.trim()) extSp.set('q', searchQuery.trim());
+          if (selectedYear !== 'all' && /^\d{4}$/.test(selectedYear)) extSp.set('year', selectedYear);
+          if (selectedCountry) extSp.set('country', selectedCountry);
+
+          const res = await fetch(`/api/catalog/external?${extSp.toString()}`);
+          const data = res.ok ? await res.json() : { results: [], totalPages: 1 };
           const extItems: MediaItem[] = (data.results || []).map((r: any) => ({
             id: r.id,
             title: r.title,
@@ -144,7 +171,34 @@ function ExploreContent() {
           }));
           if (!cancelled) {
             setItems(extItems);
-            setTotalPages(1);
+            setTotalPages(data.totalPages || 1);
+          }
+          return;
+        }
+
+        // Combined Cartoons & Animation (Movies + TV Series) or All Content (Movies + TV)
+        if (activeType === 'animation' || activeType === 'cartoon' || activeType === 'all') {
+          const movieParams = { ...queryParams };
+          const tvParams = { ...queryParams };
+          if (activeType === 'animation' || activeType === 'cartoon') {
+            movieParams.with_genres = selectedGenre !== 'all' ? `16,${selectedGenre}` : '16';
+            tvParams.with_genres = selectedGenre !== 'all' ? `16,${selectedGenre}` : '16';
+            if (!selectedLanguage) {
+              movieParams.without_original_language = 'ja,zh';
+              tvParams.without_original_language = 'ja,zh';
+            }
+          }
+          const [mRes, tRes] = await Promise.all([
+            ApiGateway.fetchTmdb<{ results?: MediaItem[]; total_pages?: number }>('/discover/movie', movieParams).catch(() => ({ results: [], total_pages: 1 })),
+            ApiGateway.fetchTmdb<{ results?: MediaItem[]; total_pages?: number }>('/discover/tv', tvParams).catch(() => ({ results: [], total_pages: 1 })),
+          ]);
+          const combined = [
+            ...(mRes.results || []).map((m) => ({ ...m, media_type: 'movie' })),
+            ...(tRes.results || []).map((t) => ({ ...t, media_type: 'tv' })),
+          ].sort((a: any, b: any) => (b.popularity || 0) - (a.popularity || 0));
+          if (!cancelled) {
+            setItems(combined);
+            setTotalPages(Math.min(Math.max(mRes.total_pages || 1, tRes.total_pages || 1), 500));
           }
           return;
         }
@@ -159,14 +213,14 @@ function ExploreContent() {
           endpoint = '/discover/tv';
           queryParams.with_genres = '16';
           queryParams.with_original_language = 'zh';
+        } else if (activeType === 'korean-animation') {
+          endpoint = '/discover/tv';
+          queryParams.with_genres = '16';
+          queryParams.with_original_language = 'ko';
         } else if (activeType === 'anime-movie') {
           endpoint = '/discover/movie';
           queryParams.with_genres = '16';
           queryParams.with_original_language = 'ja';
-        } else if (activeType === 'animation' || activeType === 'cartoon') {
-          endpoint = '/discover/movie';
-          queryParams.with_genres = '16';
-          queryParams.without_original_language = 'ja';
         } else if (activeType === 'hindi-web-series') {
           endpoint = '/discover/tv';
           queryParams.with_original_language = 'hi';
@@ -266,7 +320,7 @@ function ExploreContent() {
     return () => {
       cancelled = true;
     };
-  }, [activeType, selectedGenre, selectedYear, sortBy, dubFilter, page]);
+  }, [activeType, selectedGenre, selectedYear, selectedCountry, selectedLanguage, sortBy, dubFilter, page]);
 
   // Client search filtering
   const displayedItems = items.filter((item) => {
@@ -378,6 +432,36 @@ function ExploreContent() {
               ))}
             </div>
 
+            {/* Country Select */}
+            <select
+              value={selectedCountry}
+              onChange={(e) => {
+                setSelectedCountry(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Country"
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+            >
+              {WORLD_COUNTRIES.map((c) => (
+                <option key={c.code || 'all'} value={c.code}>{c.name}</option>
+              ))}
+            </select>
+
+            {/* Language Select */}
+            <select
+              value={selectedLanguage}
+              onChange={(e) => {
+                setSelectedLanguage(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Language"
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+            >
+              {WORLD_LANGUAGES.map((l) => (
+                <option key={l.code || 'all'} value={l.code}>{l.name}</option>
+              ))}
+            </select>
+
             {/* Genre Select */}
             <select
               value={selectedGenre}
@@ -387,7 +471,7 @@ function ExploreContent() {
               }}
               className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
             >
-              {GENRES.map((g) => (
+              {ALL_GENRES.map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
@@ -402,7 +486,7 @@ function ExploreContent() {
               className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
             >
               <option value="all">All Years</option>
-              {YEARS.filter((y) => y !== 'all').map((y) => (
+              {CATALOG_YEARS.map((y) => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
