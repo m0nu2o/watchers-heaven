@@ -47,6 +47,18 @@ export default function BakaEmbedStage({
     setLoadFailed(false);
   }, [embedUrl, activeServerId]);
 
+  // Listen for LUMINA_EMBED_UNAVAILABLE from shielded iframe when upstream shows 404 / "We Couldn't Find This Content"
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.data && typeof e.data === 'object' && e.data.type === 'LUMINA_EMBED_UNAVAILABLE') {
+        ProviderTelemetry.recordFailure(activeServerId);
+        onServerErrorFallback();
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [activeServerId, onServerErrorFallback]);
+
   // Native & pseudo-landscape fullscreen tracking
   useEffect(() => {
     const handleFsChange = () => {

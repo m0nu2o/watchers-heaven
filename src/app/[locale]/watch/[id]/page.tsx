@@ -104,6 +104,11 @@ export default function WatchPage() {
 
   const resolveSeqRef = useRef(0);
   const switchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const triedServersRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    triedServersRef.current = new Set();
+  }, [media?.tmdbId, season, episode]);
 
   const showBanner = useCallback((msg: string) => {
     setSwitchBanner(msg);
@@ -360,16 +365,21 @@ export default function WatchPage() {
     return opts;
   }, [directStreams, media?.mediaType, activeServerId]);
 
-  // 4. Switch to fallback server on error
+  // 4. Switch to fallback server on error (without infinite loops)
   const handleServerErrorFallback = useCallback(() => {
     if (!media || !autoSwitch) return;
+    triedServersRef.current.add(activeServerId);
     ProviderTelemetry.recordFailure(activeServerId);
-    const next = ProviderRegistry.getFallbackProvider(activeServerId, media.mediaType);
-    if (next && next.id !== activeServerId) {
-      showBanner(`Switched to ${next.name} for faster ad-free playback`);
+
+    const compatible = ProviderRegistry.getRankedForMediaTypeAndAudio(media.mediaType);
+    const next = compatible.find(
+      (p) => p.id !== activeServerId && !triedServersRef.current.has(p.id)
+    );
+    if (next) {
+      showBanner(`${activeServer?.name || activeServerId} unavailable for this title — switched to ${next.name}`);
       setActiveServerId(next.id);
     }
-  }, [media, autoSwitch, activeServerId, showBanner]);
+  }, [media, autoSwitch, activeServerId, activeServer?.name, showBanner]);
 
   // 5. Resolve stream whenever media, season, episode, activeServerId, or audio changes
   useEffect(() => {
@@ -489,7 +499,14 @@ export default function WatchPage() {
             return;
           }
 
-          // Fallback to shielded VidRock embed
+          // If VidRock Direct has 0 streams and Auto-Switch is enabled, immediately try next working server
+          if (autoSwitch && triedServersRef.current.size < availableServers.length - 1) {
+            setDiscoveringAudio(false);
+            handleServerErrorFallback();
+            return;
+          }
+
+          // Otherwise fallback to shielded VidRock embed
           setDirectStreams([]);
           setActiveDirectStream(null);
           setEmbedUrl(ProviderRegistry.resolvePlaybackUrl(activeServerId, config));

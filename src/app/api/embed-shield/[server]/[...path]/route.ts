@@ -209,6 +209,25 @@ function buildShieldPolyfill(serverKey: string, targetOrigin: string, realPath: 
     arguments[1] = rewriteUrl(url);
     return origOpen.apply(this, arguments);
   };
+
+  // 7. Notify parent player when an upstream embed renders a 404 / "Content Not Found" state
+  var notFoundNotified = false;
+  var checkUnavailable = function() {
+    if (notFoundNotified) return;
+    try {
+      var txt = (document.body && document.body.innerText) ? document.body.innerText : '';
+      if (txt && /we couldn'?t find this content|media not found|video not found|content not found|no streams found|this video is unavailable/i.test(txt)) {
+        notFoundNotified = true;
+        window.parent.postMessage({ type: 'LUMINA_EMBED_UNAVAILABLE', server: SERVER_KEY }, '*');
+      }
+    } catch (e) {}
+  };
+  var checks = 0;
+  var iv = setInterval(function() {
+    checks++;
+    checkUnavailable();
+    if (notFoundNotified || checks >= 24) clearInterval(iv);
+  }, 500);
 })();
 </script>`;
 }
@@ -336,6 +355,18 @@ async function handleProxy(
     const cacheControl = isStaticAsset
       ? 'public, max-age=300, must-revalidate'
       : 'no-store';
+
+    if (!isStaticAsset && upstreamRes.status >= 400 && (ct.includes('text/html') || !ct || upstreamRes.status === 403 || upstreamRes.status === 404)) {
+      const notifyHtml = `<!DOCTYPE html><html><body style="background:#000;color:#94a3b8;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><script>try{window.parent.postMessage({type:'LUMINA_EMBED_UNAVAILABLE',server:${JSON.stringify(server)}},'*');}catch(e){}</script><span>Switching server...</span></body></html>`;
+      return new NextResponse(notifyHtml, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': SHIELD_CSP,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
 
     if (ct.includes('text/html')) {
       const rawHtml = await upstreamRes.text();
