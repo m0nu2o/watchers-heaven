@@ -101,6 +101,8 @@ export default function WatchPage() {
   const [creatingParty, setCreatingParty] = useState(false);
   const [autoNextEnabled, setAutoNextEnabled] = useState(true);
   const [savedProgress, setSavedProgress] = useState<number>(0);
+  const [verifiedServerIds, setVerifiedServerIds] = useState<Set<string> | null>(null);
+  const probePromiseRef = useRef<Promise<Set<string>> | null>(null);
 
   const resolveSeqRef = useRef(0);
   const switchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -254,11 +256,56 @@ export default function WatchPage() {
     setSavedProgress(0);
   }, [media, season, episode]);
 
-  // Ranked compatible servers for current mediaType
+  // Ranked compatible servers for current mediaType, filtered to only servers verified for this title
   const availableServers = useMemo(() => {
     if (!media) return [];
-    return ProviderRegistry.getForMediaType(media.mediaType);
-  }, [media]);
+    const all = ProviderRegistry.getForMediaType(media.mediaType);
+    if (!verifiedServerIds || verifiedServerIds.size === 0) return all;
+    const filtered = all.filter((s) => verifiedServerIds.has(s.id));
+    return filtered.length > 0 ? filtered : all;
+  }, [media, verifiedServerIds]);
+
+  // Parallel pre-probe all servers for this exact movie/episode so unsupported servers are hidden & switching is instant
+  useEffect(() => {
+    if (!media) {
+      setVerifiedServerIds(null);
+      probePromiseRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    setVerifiedServerIds(null);
+
+    const qs = new URLSearchParams({
+      tmdbId: media.tmdbId,
+      mediaType: media.mediaType,
+      s: String(season),
+      e: String(episode),
+      title: media.title,
+    });
+    if (media.imdbId) qs.set('imdbId', media.imdbId);
+    if (media.malId) qs.set('malId', String(media.malId));
+
+    const p = fetch(`/api/stream/probe?${qs.toString()}`)
+      .then((r) => (r.ok ? r.json() : { available: [] }))
+      .then((data) => {
+        const set = new Set<string>(Array.isArray(data?.available) ? data.available : []);
+        if (!cancelled && set.size > 0) {
+          setVerifiedServerIds((prev) => {
+            const merged = new Set(prev ? Array.from(prev) : []);
+            set.forEach((id) => merged.add(id));
+            return merged;
+          });
+        }
+        return set;
+      })
+      .catch(() => new Set<string>());
+
+    probePromiseRef.current = p;
+    return () => {
+      cancelled = true;
+    };
+  }, [media, season, episode]);
 
   const activeServer = useMemo(() => {
     return availableServers.find((s) => s.id === activeServerId) || availableServers[0];
@@ -484,6 +531,11 @@ export default function WatchPage() {
           if (seq !== resolveSeqRef.current) return;
 
           if (result.streams.length > 0) {
+            setVerifiedServerIds((prev) => {
+              const next = new Set(prev ? Array.from(prev) : []);
+              next.add(activeServerId);
+              return next;
+            });
             setDirectStreams(result.streams);
             setActiveDirectStream(result.streams[0]);
             setDirectSubtitles(
@@ -499,11 +551,32 @@ export default function WatchPage() {
             return;
           }
 
-          // If VidRock Direct has 0 streams and Auto-Switch is enabled, immediately try next working server
-          if (autoSwitch && triedServersRef.current.size < availableServers.length - 1) {
-            setDiscoveringAudio(false);
-            handleServerErrorFallback();
-            return;
+          // VidRock returned 0 streams — jump directly to fastest verified server from parallel probe!
+          if (autoSwitch) {
+            const probed = probePromiseRef.current
+              ? await Promise.race([
+                  probePromiseRef.current,
+                  new Promise<Set<string>>((r) => setTimeout(() => r(new Set()), 1200)),
+                ])
+              : new Set<string>();
+            if (seq !== resolveSeqRef.current) return;
+
+            const compatible = ProviderRegistry.getRankedForMediaTypeAndAudio(media.mediaType);
+            const verifiedNext = compatible.find(
+              (p) => p.id !== activeServerId && !triedServersRef.current.has(p.id) && probed.has(p.id)
+            );
+            if (verifiedNext) {
+              triedServersRef.current.add(activeServerId);
+              setDiscoveringAudio(false);
+              showBanner(`Switched to ${verifiedNext.name} (verified available)`);
+              setActiveServerId(verifiedNext.id);
+              return;
+            }
+            if (triedServersRef.current.size < availableServers.length - 1) {
+              setDiscoveringAudio(false);
+              handleServerErrorFallback();
+              return;
+            }
           }
 
           // Otherwise fallback to shielded VidRock embed
@@ -515,25 +588,31 @@ export default function WatchPage() {
           return;
         }
 
-        // Case C: NovaAPI (8streamapi multi-audio HLS -> embed fallback)
+        // Case C: NovaAPI (8streamapi multi-audio HLS — POST /api/stream/resolve)
         if (activeServerId === 'nova' || activeServerId === 'nova-anime') {
-          const qs = new URLSearchParams({
-            server: activeServerId,
-            id: media.tmdbId,
-            type: media.mediaType,
-            s: String(season),
-            e: String(episode),
-            audio: selectedAudioKey,
+          const res = await fetch('/api/stream/resolve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              server: activeServerId,
+              id: media.tmdbId,
+              imdbId: media.imdbId || undefined,
+              type: media.isTv ? 'tv' : 'movie',
+              isAnime: media.mediaType === 'anime',
+              season: media.isTv ? season : undefined,
+              episode: media.isTv ? episode : undefined,
+              title: media.title,
+              language: selectedAudioKey,
+            }),
           });
-          const res = await fetch(`/api/stream/resolve?${qs.toString()}`);
           if (seq !== resolveSeqRef.current) return;
 
           if (res.ok) {
             const data = await res.json();
-            if (data?.type === 'hls' && data?.url) {
+            if (data?.status === 'ok' && data?.playback?.kind === 'native' && data?.playback?.url) {
               const streamObj: DirectStreamOption = {
                 id: `nova-${selectedAudioKey}`,
-                url: data.url,
+                url: data.playback.url,
                 streamType: 'hls',
                 language: selectedAudioKey,
                 langKey: selectedAudioKey,
@@ -543,28 +622,25 @@ export default function WatchPage() {
               };
               setDirectStreams([streamObj]);
               setActiveDirectStream(streamObj);
-              setDirectSubtitles([]);
+              setDirectSubtitles(
+                Array.isArray(data.subtitles)
+                  ? data.subtitles.map((s: any) => ({ url: s.url, lang: s.lang || 'en', label: s.label || 'Subtitle' }))
+                  : []
+              );
               setPlaybackMode('direct');
               setDiscoveringAudio(false);
               ProviderTelemetry.recordSuccess(activeServerId, 600);
               return;
             }
-            if (autoSwitch && triedServersRef.current.size < availableServers.length - 1) {
-              setDiscoveringAudio(false);
-              handleServerErrorFallback();
-              return;
-            }
-            if (data?.url) {
-              setEmbedUrl(data.url);
-              setPlaybackMode('embed');
-              setDiscoveringAudio(false);
-              return;
-            }
           }
 
-          setEmbedUrl(ProviderRegistry.resolvePlaybackUrl(activeServerId, config));
-          setPlaybackMode('embed');
+          if (autoSwitch && triedServersRef.current.size < availableServers.length - 1) {
+            setDiscoveringAudio(false);
+            handleServerErrorFallback();
+            return;
+          }
           setDiscoveringAudio(false);
+          return;
         }
       } catch {
         if (seq !== resolveSeqRef.current) return;
