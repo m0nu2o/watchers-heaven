@@ -101,7 +101,7 @@ async function fetchAniListCatalog(opts: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(5500),
+    signal: AbortSignal.timeout(2500),
   });
   if (!res.ok) return { results: [], page, hasNextPage: false, totalPages: 1 };
   const json = await res.json();

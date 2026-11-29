@@ -252,7 +252,8 @@ function rewriteEmbedHtml(html: string, serverKey: string, targetOrigin: string,
   }
   out = out.replace(/<script>\(function\(\)\{var U="https:\/\/lahochat\.com\/"[\s\S]*?<\/script>/gi, '');
   out = out.replace(/try\{new Image\(\)\.src='https:\/\/whos\.amung\.us[^']*';\}catch\(e\)\{\}/gi, '');
-  out = out.replace(/inject\("\/\/rq\.alchemmauls\.com[\s\S]*?\}\);/gi, '');
+  out = out.replace(/try\{inject\("\/\/rq\.alchemmauls\.com[\s\S]*?\}catch\([^)]*\)\{\}/gi, '');
+  out = out.replace(/inject\("\/\/rq\.alchemmauls\.com[^)]*\);/gi, '');
   out = out.replace(
     /function isReallySandboxed\(\)[\s\S]*?return false;\s*\}/gi,
     'function isReallySandboxed(){return false;}'
