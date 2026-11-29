@@ -122,7 +122,47 @@ export async function resolveUniversalMedia(
         }
       }
     } catch {
-      // fall through
+      // fall through to Jikan / TMDB title fallback below
+    }
+
+    // Fallback when AniList is rate-limited: resolve via Jikan (for MAL) or hintTitle -> TMDB
+    let fallbackTitle = options?.hintTitle || '';
+    let fallbackMalId = isMal ? Number(numericId) : options?.hintMalId || null;
+    if (isMal && !fallbackTitle) {
+      try {
+        const jRes = await fetch(`https://api.jikan.moe/v4/anime/${numericId}`);
+        if (jRes.ok) {
+          const jData = await jRes.json();
+          fallbackTitle = jData?.data?.title_english || jData?.data?.title || '';
+        }
+      } catch {}
+    }
+
+    if (fallbackTitle) {
+      try {
+        const sRes = await ApiGateway.fetchTmdb<{
+          results?: Array<{ id: number; name?: string; original_language?: string; genre_ids?: number[]; poster_path?: string; overview?: string }>;
+        }>('/search/tv', { query: fallbackTitle, include_adult: 'false' });
+        const match = sRes?.results?.find((r) => r.original_language === 'ja' || r.genre_ids?.includes(16)) || sRes?.results?.[0];
+        if (match?.id) {
+          const details = await ApiGateway.getTvDetails(match.id).catch(() => null);
+          return {
+            tmdbId: String(match.id),
+            imdbId: null,
+            aniListId: isMal ? null : Number(numericId),
+            malId: fallbackMalId,
+            title: match.name || fallbackTitle,
+            mediaType: 'anime',
+            originalLanguage: 'ja',
+            isTv: true,
+            seasons: Array.isArray(details?.seasons) && details.seasons.length > 0
+              ? (details.seasons as ResolvedUniversalMedia['seasons'])
+              : [{ id: 1, season_number: 1, name: 'Episodes', episode_count: 24 }],
+            posterPath: match.poster_path || null,
+            overview: match.overview,
+          };
+        }
+      } catch {}
     }
   }
 

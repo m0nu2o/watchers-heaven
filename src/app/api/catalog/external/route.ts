@@ -320,6 +320,9 @@ export async function GET(request: NextRequest) {
     let payload: ExternalCatalogResponse = { results: [], page, hasNextPage: false, totalPages: 1 };
     if (source === 'anilist') {
       payload = await fetchAniListCatalog({ kind, page, q, format, country, year, genre });
+      if (payload.results.length === 0) {
+        payload = await fetchJikanCatalog({ kind, page, q, format });
+      }
     } else if (source === 'jikan' || source === 'mal') {
       payload = await fetchJikanCatalog({ kind, page, q, format });
     } else if (source === 'tvmaze') {

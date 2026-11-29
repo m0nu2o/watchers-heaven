@@ -474,9 +474,15 @@ export default function WatchPage() {
 
           if (res.ok) {
             const data = await res.json();
-            const streams = Array.isArray(data?.streams) ? data.streams : [];
-            const firstHls = streams.find((s: any) => s.url);
-            if (firstHls?.url) {
+            const rawList: any[] = Array.isArray(data?.streams)
+              ? data.streams
+              : Array.isArray(data?.embedUrls)
+              ? data.embedUrls
+              : data?.primaryUrl
+              ? [{ url: data.primaryUrl, label: 'NextGen HD', type: 'hls' }]
+              : [];
+            const streams = rawList.filter((s: any) => s?.url);
+            if (streams.length > 0) {
               const mapped: DirectStreamOption[] = streams.map((s: any, idx: number) => ({
                 id: `nextgen-${idx}`,
                 url: s.url,
@@ -494,6 +500,11 @@ export default function WatchPage() {
                     label: sub.label || sub.lang || 'English',
                   }))
                 : [];
+              setVerifiedServerIds((prev) => {
+                const next = new Set(prev ? Array.from(prev) : []);
+                next.add('nextgen-anime');
+                return next;
+              });
               setDirectStreams(mapped);
               setActiveDirectStream(mapped[0]);
               setDirectSubtitles(subs);

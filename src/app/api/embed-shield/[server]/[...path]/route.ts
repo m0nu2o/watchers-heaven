@@ -257,7 +257,7 @@ function rewriteEmbedHtml(html: string, serverKey: string, targetOrigin: string,
     /function isReallySandboxed\(\)[\s\S]*?return false;\s*\}/gi,
     'function isReallySandboxed(){return false;}'
   );
-  out = out.replace(/isReallySandboxed\(\)/g, 'false');
+  out = out.replace(/(?<!function\s+)isReallySandboxed\(\)/g, 'false');
   out = out.replace(/var SB\s*=\s*sandboxVerdict\(\);/g, "var SB='clean';");
   out = out.replace(/sandboxVerdict\(\)/g, "'clean'");
 
