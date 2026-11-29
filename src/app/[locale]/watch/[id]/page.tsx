@@ -549,6 +549,11 @@ export default function WatchPage() {
               ProviderTelemetry.recordSuccess(activeServerId, 600);
               return;
             }
+            if (autoSwitch && triedServersRef.current.size < availableServers.length - 1) {
+              setDiscoveringAudio(false);
+              handleServerErrorFallback();
+              return;
+            }
             if (data?.url) {
               setEmbedUrl(data.url);
               setPlaybackMode('embed');
