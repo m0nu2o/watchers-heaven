@@ -202,14 +202,14 @@ export function Navbar() {
           >
             <button
               onClick={() => setIsAiChatOpen(true)}
-              aria-label="Lumina AI Copilot"
+              aria-label="LostInPixels AI Copilot"
               className="w-9 h-9 rounded-xl text-blue-500 hover:text-white bg-blue-500/10 hover:bg-blue-600 border border-blue-500/25 transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 shadow-[0_0_12px_rgba(59,130,246,0.25)]"
             >
               <Bot className="w-4 h-4" strokeWidth={2.2} />
             </button>
             {hoveredItem === 'util-ai' && (
               <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl shadow-2xl border border-black/10 dark:border-white/10 text-slate-900 dark:text-white text-xs font-bold whitespace-nowrap z-50 animate-fadeIn tracking-wide">
-                Lumina AI
+                Pixels AI
               </div>
             )}
           </div>
@@ -287,7 +287,7 @@ export function Navbar() {
         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <button
             onClick={() => setIsAiChatOpen(true)}
-            aria-label="Lumina AI"
+            aria-label="LostInPixels AI"
             className="p-2 rounded-full text-blue-500 hover:text-blue-400 active:scale-95 transition-transform"
           >
             <Bot className="w-4 h-4" />

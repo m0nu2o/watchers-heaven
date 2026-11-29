@@ -177,19 +177,19 @@ export function LuminaLogo({
             <span
               className={`font-black uppercase text-slate-900 dark:text-white ${textStyles.title} transition-colors group-hover:text-blue-500 dark:group-hover:text-blue-400`}
             >
-              Lumina
+              LostIn
             </span>
             <span
               className={`font-black uppercase rounded-lg bg-gradient-to-r from-blue-500 via-indigo-500 to-cyan-500 text-white shadow-[0_0_14px_rgba(59,130,246,0.4)] ${textStyles.badge}`}
             >
-              Cinema
+              Pixels
             </span>
           </div>
           {variant === 'full' && (
             <span
               className={`font-medium uppercase text-slate-500 dark:text-slate-400 mt-1 whitespace-nowrap ${textStyles.subtitle}`}
             >
-              Vision &bull; Stream &bull; Anime
+              Movies &bull; Series &bull; Anime
             </span>
           )}
         </div>

@@ -11,13 +11,10 @@ import { ThemeScript } from "@/components/effects/ThemeScript";
 import "../globals.css";
 
 export const metadata: Metadata = {
-  title: "Lumina — Cinema, Series & Anime",
-  description: "Your modern entertainment universe. Stream blockbuster movies, television series, and anime.",
+  title: "LostInPixels — Movies, Series, Anime & Cartoons",
+  description: "Worldwide streaming discovery for movies, television series, anime, cartoons, and donghua.",
   icons: {
-    icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico' },
-    ],
+    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
     shortcut: '/favicon.svg',
     apple: '/favicon.svg',
   },
@@ -96,12 +93,12 @@ export default async function RootLayout({
             __html: JSON.stringify({
               '@context': 'https://schema.org',
               '@type': 'WebSite',
-              name: 'Lumina',
-              alternateName: 'Lumina Cinema',
-              url: 'https://lumina-cinema.com',
+              name: 'LostInPixels',
+              alternateName: 'LostInPixels Streaming',
+              url: 'https://lostinpixels.pages.dev',
               potentialAction: {
                 '@type': 'SearchAction',
-                target: 'https://lumina-cinema.com/en/search?q={search_term_string}',
+                target: 'https://lostinpixels.pages.dev/en/search?q={search_term_string}',
                 'query-input': 'required name=search_term_string',
               },
             }),

@@ -65,14 +65,14 @@ export function Footer() {
         {/* Row 2: Copyright, Disclaimer, and Creator Credit */}
         <div className="pt-3 sm:pt-4 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-col md:flex-row items-center justify-between gap-2.5 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2 shrink-0">
-            <span>&copy; {new Date().getFullYear()} Lumina Cinema</span>
+            <span>&copy; {new Date().getFullYear()} LostInPixels</span>
             <span>•</span>
             <span>All rights reserved</span>
           </div>
 
           {/* Legal Disclaimer */}
           <p className="text-center md:text-left text-[11px] text-slate-400 dark:text-slate-500 max-w-xl">
-            Disclaimer: Lumina does not host or store files. All media is provided by non-affiliated third-party services.
+            Disclaimer: LostInPixels does not host or store files. All media is provided by non-affiliated third-party services.
           </p>
 
           {/* Creator Credit Handle */}
