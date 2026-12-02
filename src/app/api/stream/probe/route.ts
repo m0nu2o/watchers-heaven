@@ -130,7 +130,7 @@ export async function GET(request: NextRequest) {
   }
 
   const isTv = mediaType === 'tv' || mediaType === 'anime';
-  const cacheKey = `v6:${mediaType}:${tmdbId}:s${season}:e${episode}:m${malId}:i${imdbId}`;
+  const cacheKey = `v7:${mediaType}:${tmdbId}:s${season}:e${episode}:m${malId}:i${imdbId}`;
   const cached = probeCache.get(cacheKey);
   if (cached) {
     try {
@@ -143,24 +143,21 @@ export async function GET(request: NextRequest) {
   const available: string[] = [];
 
   if (mediaType === 'anime') {
-    const [nextgenOk, vidrockOk, vidzeeOk, vidsrcPmOk, novaStatus] = await Promise.all([
+    const [nextgenOk, vidrockOk, vidzeeOk, novaStatus] = await Promise.all([
       resolveStreamingSources({ tmdbId, episode, isDub: false, title: title || null })
         .then((res) => Boolean(res && res.success && res.primaryUrl))
         .catch(() => false),
       checkVidRock(tmdbId, true, season, episode),
       checkVidZee(tmdbId, true, season, episode),
-      checkVidSrcPm(tmdbId, true, season, episode),
       checkNova(imdbId, true, season, episode),
     ]);
 
-    const anyAvailable = nextgenOk || vidrockOk || vidzeeOk || vidsrcPmOk || novaStatus === 'ok';
+    const anyAvailable = nextgenOk || vidrockOk || vidzeeOk || novaStatus === 'ok';
     if (anyAvailable) {
       if (nextgenOk) available.push('nextgen-anime');
-      available.push('vidlink-anime');
       if (vidrockOk || vidzeeOk || nextgenOk) available.push('vidrock-anime');
-      available.push('vidsrc-su-anime');
+      available.push('vidlink-anime');
       if (novaStatus === 'ok' || (novaStatus === 'blocked' && imdbId.startsWith('tt'))) available.push('nova-anime');
-      if (vidsrcPmOk) available.push('vidsrc-pm-anime');
     }
   } else {
     // ─── Movies & TV Series: True Per-Server Parallel Probe ───
@@ -174,13 +171,11 @@ export async function GET(request: NextRequest) {
 
     if (anyScraperOk) {
       available.push('vidrock');
-      available.push('vidlink');
       if (vidzeeOk) available.push('vidzee');
-      available.push('vidsrc-su');
       if (novaStatus === 'ok' || (novaStatus === 'blocked' && imdbId.startsWith('tt'))) {
         available.push('nova');
       }
-      available.push('vidsrc-pm');
+      available.push('vidlink');
       available.push('2embed');
     }
   }

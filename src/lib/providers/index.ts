@@ -74,26 +74,6 @@ export const PROVIDER_ADAPTERS: ProviderAdapter[] = [
     },
   },
   {
-    id: 'vidsrc-su-anime',
-    name: 'VidSrc Anime Ultra',
-    quality: '1080p / Shielded / Multi-Sub',
-    badge: '🎬',
-    supportsMovie: false,
-    supportsTV: false,
-    supportsAnime: true,
-    supportsEnglishDub: true,
-    supportsHindiDub: false,
-    requiresApiKey: false,
-    isConfigured: () => true,
-    getPlaybackUrl: (cfg) => {
-      const isDub = cfg.audioTrackId === 'dub-en' || cfg.audioTrackId === 'dub';
-      if (cfg.season !== undefined && cfg.episode !== undefined) {
-        return `/api/embed-shield/vidsrc-su/embed/tv/${cfg.tmdbId}/${cfg.season || 1}/${cfg.episode || 1}${isDub ? '?dub=1' : ''}`;
-      }
-      return `/api/embed-shield/vidsrc-su/embed/movie/${cfg.tmdbId}${isDub ? '?dub=1' : ''}`;
-    },
-  },
-  {
     id: 'nova-anime',
     name: 'NovaAPI Anime',
     quality: '1080p / Multi-Audio / 0 Ads',
@@ -117,26 +97,6 @@ export const PROVIDER_ADAPTERS: ProviderAdapter[] = [
         return `/api/embed-shield/smashy/playere.php?tmdb=${cfg.tmdbId}&season=${cfg.season || 1}&episode=${cfg.episode || 1}`;
       }
       return `/api/embed-shield/smashy/playere.php?tmdb=${cfg.tmdbId}`;
-    },
-  },
-  {
-    id: 'vidsrc-pm-anime',
-    name: 'VidSrc Prime Anime',
-    quality: '1080p / Shielded / 0 Ads',
-    badge: '🛡️',
-    supportsMovie: false,
-    supportsTV: false,
-    supportsAnime: true,
-    supportsEnglishDub: true,
-    supportsHindiDub: false,
-    requiresApiKey: false,
-    isConfigured: () => true,
-    getPlaybackUrl: (cfg) => {
-      const isTv = cfg.season !== undefined && cfg.episode !== undefined;
-      if (isTv) {
-        return `/api/embed-shield/vidsrc-pm/tv/${cfg.tmdbId}/${cfg.season || 1}/${cfg.episode || 1}`;
-      }
-      return `/api/embed-shield/vidsrc-pm/movie/${cfg.tmdbId}`;
     },
   },
 
@@ -198,29 +158,9 @@ export const PROVIDER_ADAPTERS: ProviderAdapter[] = [
     getPlaybackUrl: (cfg) => {
       const isTv = cfg.mediaType === 'tv' || (cfg.season !== undefined && cfg.episode !== undefined);
       if (isTv) {
-        return `/api/embed-shield/vidzee/embed/tv/${cfg.tmdbId}/${cfg.season || 1}/${cfg.episode || 1}`;
+        return `https://player.vidzee.wtf/embed/tv/${cfg.tmdbId}/${cfg.season || 1}/${cfg.episode || 1}`;
       }
-      return `/api/embed-shield/vidzee/embed/movie/${cfg.tmdbId}`;
-    },
-  },
-  {
-    id: 'vidsrc-su',
-    name: 'VidSrc Ultra',
-    quality: '1080p / Shielded / Multi-Sub',
-    badge: '🎬',
-    supportsMovie: true,
-    supportsTV: true,
-    supportsAnime: false,
-    supportsEnglishDub: true,
-    supportsHindiDub: false,
-    requiresApiKey: false,
-    isConfigured: () => true,
-    getPlaybackUrl: (cfg) => {
-      const isTv = cfg.mediaType === 'tv' || (cfg.season !== undefined && cfg.episode !== undefined);
-      if (isTv) {
-        return `/api/embed-shield/vidsrc-su/embed/tv/${cfg.tmdbId}/${cfg.season || 1}/${cfg.episode || 1}`;
-      }
-      return `/api/embed-shield/vidsrc-su/embed/movie/${cfg.tmdbId}`;
+      return `https://player.vidzee.wtf/embed/movie/${cfg.tmdbId}`;
     },
   },
   {
@@ -249,26 +189,6 @@ export const PROVIDER_ADAPTERS: ProviderAdapter[] = [
         return `/api/embed-shield/smashy/playere.php?tmdb=${cfg.tmdbId}&season=${cfg.season || 1}&episode=${cfg.episode || 1}`;
       }
       return `/api/embed-shield/smashy/playere.php?tmdb=${cfg.tmdbId}`;
-    },
-  },
-  {
-    id: 'vidsrc-pm',
-    name: 'VidSrc Prime HD',
-    quality: '1080p / Strict Sandbox / 0 Ads',
-    badge: '🛡️',
-    supportsMovie: true,
-    supportsTV: true,
-    supportsAnime: false,
-    supportsEnglishDub: true,
-    supportsHindiDub: true,
-    requiresApiKey: false,
-    isConfigured: () => true,
-    getPlaybackUrl: (cfg) => {
-      const isTv = cfg.mediaType === 'tv' || cfg.season !== undefined;
-      if (isTv) {
-        return `/api/embed-shield/vidsrc-pm/tv/${cfg.tmdbId}/${cfg.season || 1}/${cfg.episode || 1}`;
-      }
-      return `/api/embed-shield/vidsrc-pm/movie/${cfg.tmdbId}`;
     },
   },
   {

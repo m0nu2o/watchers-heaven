@@ -894,7 +894,13 @@ export default function WatchPage() {
 
       {/* Main Single Player Stage */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 space-y-4">
-        <div className="relative w-full aspect-video max-h-[78vh] rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl">
+        <div
+          className={`relative w-full rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl ${
+            playbackMode === 'loading' || (verifiedServerIds !== null && availableServers.length === 0)
+              ? 'aspect-video max-h-[78vh]'
+              : ''
+          }`}
+        >
           {verifiedServerIds !== null && availableServers.length === 0 ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#090b12] text-center p-6">
               <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
