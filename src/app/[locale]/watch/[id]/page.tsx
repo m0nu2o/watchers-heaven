@@ -440,7 +440,6 @@ export default function WatchPage() {
       (p) => p.id !== activeServerId && !triedServersRef.current.has(p.id) && (verifiedServerIds ? verifiedServerIds.has(p.id) : true)
     );
     if (next) {
-      showBanner(`${activeServer?.name || activeServerId} unavailable for this title — switched to ${next.name}`);
       setActiveServerId(next.id);
     }
   }, [media, autoSwitch, activeServerId, activeServer?.name, showBanner, verifiedServerIds]);
@@ -596,8 +595,14 @@ export default function WatchPage() {
             return;
           }
 
-          // VidRock returned 0 streams — jump directly to fastest verified server from parallel probe!
+          // VidRock returned 0 streams — silently remove vidrock & jump directly to fastest verified server!
           if (autoSwitch) {
+            setVerifiedServerIds((prev) => {
+              if (!prev) return prev;
+              const nextSet = new Set(prev);
+              nextSet.delete(activeServerId);
+              return nextSet;
+            });
             const probed = probePromiseRef.current
               ? await Promise.race([
                   probePromiseRef.current,
@@ -613,7 +618,6 @@ export default function WatchPage() {
             if (verifiedNext) {
               triedServersRef.current.add(activeServerId);
               setDiscoveringAudio(false);
-              showBanner(`Switched to ${verifiedNext.name} (verified available)`);
               setActiveServerId(verifiedNext.id);
               return;
             }

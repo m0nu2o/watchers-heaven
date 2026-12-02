@@ -54,18 +54,22 @@ async function checkVidZee(tmdbId: string, isTv: boolean, season = 1, episode = 
   }
 }
 
-async function checkSmashy(tmdbId: string, isTv: boolean, season = 1, episode = 1): Promise<boolean> {
+async function checkNova(imdbId: string, isTv: boolean, season = 1, episode = 1): Promise<'ok' | 'not_found' | 'blocked'> {
+  if (!imdbId || !imdbId.startsWith('tt')) return 'not_found';
   try {
     const url = isTv
-      ? `https://embed.smashystream.com/playere.php?tmdb=${tmdbId}&season=${season}&episode=${episode}`
-      : `https://embed.smashystream.com/playere.php?tmdb=${tmdbId}`;
+      ? `https://wetki450sit.com/play/${encodeURIComponent(imdbId)}?season=${season}&episode=${episode}`
+      : `https://wetki450sit.com/play/${encodeURIComponent(imdbId)}`;
     const res = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
       signal: AbortSignal.timeout(1800),
     });
-    return res.ok;
+    const text = (await res.text()).slice(0, 2000);
+    if (/video not found/i.test(text)) return 'not_found';
+    if (res.ok && text.includes('HDVBPlayer')) return 'ok';
+    return 'blocked';
   } catch {
-    return false;
+    return 'blocked';
   }
 }
 
@@ -126,7 +130,7 @@ export async function GET(request: NextRequest) {
   }
 
   const isTv = mediaType === 'tv' || mediaType === 'anime';
-  const cacheKey = `v4:${mediaType}:${tmdbId}:s${season}:e${episode}:m${malId}`;
+  const cacheKey = `v6:${mediaType}:${tmdbId}:s${season}:e${episode}:m${malId}:i${imdbId}`;
   const cached = probeCache.get(cacheKey);
   if (cached) {
     try {
@@ -136,61 +140,51 @@ export async function GET(request: NextRequest) {
     } catch {}
   }
 
-  const checks: Array<{ id: string; run: () => Promise<boolean> }> = [];
+  const available: string[] = [];
 
   if (mediaType === 'anime') {
-    const [nextgenOk, vidrockOk] = await Promise.all([
+    const [nextgenOk, vidrockOk, vidzeeOk, vidsrcPmOk, novaStatus] = await Promise.all([
       resolveStreamingSources({ tmdbId, episode, isDub: false, title: title || null })
         .then((res) => Boolean(res && res.success && res.primaryUrl))
         .catch(() => false),
       checkVidRock(tmdbId, true, season, episode),
+      checkVidZee(tmdbId, true, season, episode),
+      checkVidSrcPm(tmdbId, true, season, episode),
+      checkNova(imdbId, true, season, episode),
     ]);
 
-    if (!nextgenOk && !vidrockOk) {
-      const payload = { available: [], checkedAt: Date.now() };
-      probeCache.set(cacheKey, JSON.stringify(payload));
-      return NextResponse.json(payload, {
-        headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
-      });
+    const anyAvailable = nextgenOk || vidrockOk || vidzeeOk || vidsrcPmOk || novaStatus === 'ok';
+    if (anyAvailable) {
+      if (nextgenOk) available.push('nextgen-anime');
+      available.push('vidlink-anime');
+      if (vidrockOk || vidzeeOk || nextgenOk) available.push('vidrock-anime');
+      available.push('vidsrc-su-anime');
+      if (novaStatus === 'ok' || (novaStatus === 'blocked' && imdbId.startsWith('tt'))) available.push('nova-anime');
+      if (vidsrcPmOk) available.push('vidsrc-pm-anime');
     }
-
-    if (nextgenOk) checks.push({ id: 'nextgen-anime', run: async () => true });
-    checks.push({ id: 'vidlink-anime', run: async () => true });
-    if (vidrockOk) checks.push({ id: 'vidrock-anime', run: async () => true });
-    checks.push({ id: 'vidsrc-su-anime', run: async () => true });
-    checks.push({ id: 'nova-anime', run: async () => true });
-    checks.push({ id: 'vidsrc-pm-anime', run: async () => true });
   } else {
-    // ─── Movies & TV Series: Deep Live Scraper Probe ───
-    const [vidrockOk, vidzeeOk] = await Promise.all([
+    // ─── Movies & TV Series: True Per-Server Parallel Probe ───
+    const [vidrockOk, vidzeeOk, novaStatus] = await Promise.all([
       checkVidRock(tmdbId, isTv, season, episode),
       checkVidZee(tmdbId, isTv, season, episode),
+      checkNova(imdbId, isTv, season, episode),
     ]);
 
-    // If both primary scraper networks return 0 streams, the title has no playable streams on any network
-    if (!vidrockOk && !vidzeeOk) {
-      const payload = { available: [], checkedAt: Date.now() };
-      probeCache.set(cacheKey, JSON.stringify(payload));
-      return NextResponse.json(payload, {
-        headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
-      });
-    }
+    const anyScraperOk = vidrockOk || vidzeeOk || novaStatus === 'ok';
 
-    // Populate verified supported servers
-    checks.push({ id: 'vidrock', run: async () => true });
-    checks.push({ id: 'vidlink', run: async () => true });
-    if (vidzeeOk) checks.push({ id: 'vidzee', run: async () => true });
-    checks.push({ id: 'vidsrc-su', run: async () => true });
-    checks.push({ id: 'nova', run: async () => true });
-    checks.push({ id: 'vidsrc-pm', run: async () => true });
-    checks.push({ id: '2embed', run: async () => true });
+    if (anyScraperOk) {
+      available.push('vidrock');
+      available.push('vidlink');
+      if (vidzeeOk) available.push('vidzee');
+      available.push('vidsrc-su');
+      if (novaStatus === 'ok' || (novaStatus === 'blocked' && imdbId.startsWith('tt'))) {
+        available.push('nova');
+      }
+      available.push('vidsrc-pm');
+      available.push('2embed');
+    }
   }
 
-  const settled = await Promise.all(
-    checks.map(async (c) => ({ id: c.id, ok: await c.run().catch(() => false) }))
-  );
-
-  const available = settled.filter((s) => s.ok).map((s) => s.id);
   const payload = { available, checkedAt: Date.now() };
   probeCache.set(cacheKey, JSON.stringify(payload));
 
