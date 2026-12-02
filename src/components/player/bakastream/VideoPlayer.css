@@ -220,12 +220,20 @@
   cursor: default;
 }
 
+.videoplayer--hidden .videoplayer__top {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.videoplayer__top {
+  transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .videoplayer--hidden .videoplayer__controls {
   opacity: 0;
   pointer-events: none;
 }
 
-.videoplayer:hover .videoplayer__controls,
 .videoplayer--controls .videoplayer__controls {
   opacity: 1;
   pointer-events: auto;

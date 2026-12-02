@@ -582,7 +582,7 @@ export default function BakaVideoPlayer({
           showHud(`${speed}× Speed`, 800, false);
         } else if (key === ' ' || key === 'k') {
           togglePlay();
-          showHud(playing ? '⏸ Paused' : '▶ Playing');
+          wakeControls();
         } else if (key === 'arrowright' || key === 'l') {
           seekBy(10);
           showHud('▶▶ +10s');
@@ -626,7 +626,7 @@ export default function BakaVideoPlayer({
     setShowControls(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
     if (playing && !settingsOpen) {
-      hideTimer.current = setTimeout(() => setShowControls(false), 3200);
+      hideTimer.current = setTimeout(() => setShowControls(false), 1500);
     }
   }, [playing, settingsOpen]);
 
@@ -796,12 +796,6 @@ export default function BakaVideoPlayer({
             )}
           </div>
         </div>
-      )}
-
-      {!playing && !buffering && !error && (
-        <button type="button" className="videoplayer__bigplay" onClick={togglePlay} aria-label="Play">
-          <Play size={28} fill="currentColor" />
-        </button>
       )}
 
       {/* Glass Controls Bar */}

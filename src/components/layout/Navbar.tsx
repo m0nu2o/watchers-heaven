@@ -107,7 +107,7 @@ export function Navbar() {
     },
     {
       id: 'kdrama',
-      label: t('kDrama') || 'K-Drama',
+      label: 'Dramas',
       path: '/k-drama',
       icon: Layers,
     },

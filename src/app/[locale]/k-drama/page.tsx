@@ -2,9 +2,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ApiGateway } from '@/lib/api/gateway';
 import { PosterCard } from '@/components/cards/PosterCard';
-import { Tv, Loader, Search, X, ChevronDown, SlidersHorizontal, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Tv, Loader, Search, X, Calendar, ArrowUpDown, SlidersHorizontal, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { CATALOG_YEARS } from '@/lib/catalog/filters';
+import { GlassSelect } from '@/components/ui/GlassSelect';
 
 const DRAMA_GENRES = [
   { id: '18', name: 'Drama' },
@@ -179,10 +180,10 @@ export default function KDramaPage() {
             <div>
               <h1 className="text-3xl font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
                 <Tv className="w-8 h-8 text-accent-blue" />
-                {tCat('kdramaTitle')}
+                Global Dramas
               </h1>
               <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-                {tCat('subtitle')}
+                Korean, Chinese, Japanese, Turkish, Thai &amp; Global Drama Series
               </p>
             </div>
             <button
@@ -271,41 +272,33 @@ export default function KDramaPage() {
 
             {/* Year & Sort Row */}
             <div className="flex flex-wrap items-end gap-4">
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-[140px]">
                 <label className="text-[10px] font-black tracking-[0.2em] text-slate-400 dark:text-slate-500 uppercase">{tFil('year')}</label>
-                <div className="relative">
-                  <select
-                    value={selectedYear}
-                    onChange={(e) => { setSelectedYear(e.target.value); setCurrentPage(1); }}
-                    className="appearance-none px-4 py-2.5 pr-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent-blue/30 transition shadow-sm cursor-pointer min-w-[120px]"
-                  >
-                    <option value="">{tFil('allYears')}</option>
-                    {YEARS.map(yr => (
-                      <option key={yr} value={yr}>{yr}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-                </div>
+                <GlassSelect
+                  value={selectedYear}
+                  onChange={(val) => { setSelectedYear(val); setCurrentPage(1); }}
+                  icon={<Calendar className="w-3.5 h-3.5" />}
+                  ariaLabel={tFil('year')}
+                  options={[
+                    { value: '', label: tFil('allYears') },
+                    ...YEARS.map((yr) => ({ value: yr, label: yr })),
+                  ]}
+                />
               </div>
-              
-              <div className="space-y-1.5">
+
+              <div className="space-y-1.5 min-w-[180px]">
                 <label className="text-[10px] font-black tracking-[0.2em] text-slate-400 dark:text-slate-500 uppercase">{tFil('sortBy')}</label>
-                <div className="relative">
-                  <select
-                    value={sortBy}
-                    onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
-                    className="appearance-none px-4 py-2.5 pr-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent-blue/30 transition shadow-sm cursor-pointer min-w-[160px]"
-                  >
-                    {[
-                      { value: 'popularity.desc', label: tFil('sortPopular') },
-                      { value: 'vote_average.desc', label: tFil('sortRated') },
-                      { value: 'first_air_date.desc', label: tFil('sortLatest') },
-                    ].map(opt => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-                </div>
+                <GlassSelect
+                  value={sortBy}
+                  onChange={(val) => { setSortBy(val); setCurrentPage(1); }}
+                  icon={<ArrowUpDown className="w-3.5 h-3.5" />}
+                  ariaLabel={tFil('sortBy')}
+                  options={[
+                    { value: 'popularity.desc', label: tFil('sortPopular') },
+                    { value: 'vote_average.desc', label: tFil('sortRated') },
+                    { value: 'first_air_date.desc', label: tFil('sortLatest') },
+                  ]}
+                />
               </div>
 
               {hasActiveFilters && (

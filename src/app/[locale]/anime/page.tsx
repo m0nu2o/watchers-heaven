@@ -22,6 +22,7 @@ import {
 import { useTranslations } from 'next-intl';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { GlassSelect } from '@/components/ui/GlassSelect';
 
 const ANIME_GENRES = [
   { id: 'all', name: 'All Anime' },
@@ -91,38 +92,52 @@ export default function AnimePage() {
     return shows;
   }, [shows, audioFilter, animationTab]);
 
-  // ── Load Curated Rails & Hero Spotlight (Once on Mount) ──
+  // ── Load Curated Rails & Hero Spotlight (Once on Mount, Strictly Deduplicated) ──
   useEffect(() => {
     async function loadCurated() {
       try {
-        const trendingRes = await ApiGateway.fetchTmdb<{ results: AnimeShow[] }>('/discover/tv', {
-          sort_by: 'popularity.desc',
-          with_genres: '16',
-          with_original_language: 'ja',
-          'vote_count.gte': '20',
-        });
+        const [trendingRes, airingRes, topRes] = await Promise.all([
+          ApiGateway.fetchTmdb<{ results: AnimeShow[] }>('/trending/tv/week', { page: '1' }).catch(() => null),
+          ApiGateway.fetchTmdb<{ results: AnimeShow[] }>('/discover/tv', {
+            sort_by: 'popularity.desc',
+            with_genres: '16',
+            with_original_language: 'ja',
+            'first_air_date.gte': '2024-01-01',
+            'vote_count.gte': '10',
+          }).catch(() => null),
+          ApiGateway.fetchTmdb<{ results: AnimeShow[] }>('/discover/tv', {
+            sort_by: 'vote_average.desc',
+            with_genres: '16',
+            with_original_language: 'ja',
+            'vote_count.gte': '300',
+          }).catch(() => null),
+        ]);
 
-        if (trendingRes?.results && trendingRes.results.length > 0) {
-          const validBackdrops = trendingRes.results.filter((i) => Boolean(i.backdrop_path && i.overview));
-          if (validBackdrops.length > 0) {
-            setHeroAnime(validBackdrops[0]);
-            setTrendingList(trendingRes.results.slice(0, 14));
-          } else {
-            setHeroAnime(trendingRes.results[0]);
-            setTrendingList(trendingRes.results.slice(0, 14));
-          }
+        const seenIds = new Set<number>();
+
+        // 1. Pick Hero Spotlight from latest popular anime with crisp backdrop
+        const heroPool = (airingRes?.results || []).filter((i) => Boolean(i.backdrop_path && i.overview));
+        const chosenHero = heroPool[0] || trendingRes?.results?.find((i) => Boolean(i.backdrop_path && i.overview));
+        if (chosenHero) {
+          setHeroAnime(chosenHero);
+          seenIds.add(chosenHero.id);
         }
 
-        const topRes = await ApiGateway.fetchTmdb<{ results: AnimeShow[] }>('/discover/tv', {
-          sort_by: 'vote_average.desc',
-          with_genres: '16',
-          with_original_language: 'ja',
-          'vote_count.gte': '200',
+        // 2. Trending Now: weekly trending anime + recent releases, excluding Hero
+        const trendingAnime = (trendingRes?.results || []).filter((item) => {
+          const rec = item as unknown as ClassifiableMedia;
+          return isJapaneseAnime(rec) && !seenIds.has(item.id);
         });
+        const mergedTrending = [
+          ...trendingAnime,
+          ...(airingRes?.results || []).filter((i) => !seenIds.has(i.id) && !trendingAnime.some((t) => t.id === i.id)),
+        ].slice(0, 14);
+        mergedTrending.forEach((i) => seenIds.add(i.id));
+        setTrendingList(mergedTrending);
 
-        if (topRes?.results) {
-          setTopRatedList(topRes.results.slice(0, 14));
-        }
+        // 3. Top Rated Masterpieces: strictly exclude Hero & Trending items so rows never repeat
+        const dedupedTop = (topRes?.results || []).filter((i) => !seenIds.has(i.id)).slice(0, 14);
+        setTopRatedList(dedupedTop);
       } catch (err) {
         console.warn('Could not load anime spotlight collections:', err);
       }
@@ -654,20 +669,16 @@ export default function AnimePage() {
             {/* Sort Selector */}
             <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Sort:</span>
-              <select
+              <GlassSelect
                 value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value);
+                onChange={(val) => {
+                  setSortBy(val);
                   setCurrentPage(1);
                 }}
-                className="apple-glass text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer border border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/80"
-              >
-                {SORT_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                ariaLabel="Sort Anime"
+                className="min-w-[140px]"
+                options={SORT_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+              />
             </div>
           </div>
         </div>
