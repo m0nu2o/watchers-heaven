@@ -180,7 +180,14 @@ export class NovaProvider {
    * Builds shielded embed fallback URL (zero ads, zero popups, strict sandbox compatible)
    */
   getEmbedUrl(tmdbOrImdbId: string, season?: number, episode?: number, type: 'movie' | 'tv' | 'anime' = 'movie'): string {
-    const cleanId = encodeURIComponent(tmdbOrImdbId.trim());
+    const raw = tmdbOrImdbId.trim();
+    const cleanId = encodeURIComponent(raw);
+    if (raw.startsWith('tt')) {
+      if (type === 'tv' || season !== undefined) {
+        return `https://wetki450sit.com/play/${cleanId}?season=${season || 1}&episode=${episode || 1}`;
+      }
+      return `https://wetki450sit.com/play/${cleanId}`;
+    }
     if (type === 'tv' || season !== undefined) {
       return `/api/embed-shield/smashy/playere.php?tmdb=${cleanId}&season=${season || 1}&episode=${episode || 1}`;
     }
@@ -222,7 +229,7 @@ export class NovaProvider {
       };
     }
 
-    const defaultEmbedUrl = this.getEmbedUrl(String(req.id), season, episode, type);
+    const defaultEmbedUrl = this.getEmbedUrl(imdbId, season, episode, type);
 
     const isHindiRequested = req.language?.toLowerCase() === 'hindi';
     const defaultAudioTracks = [

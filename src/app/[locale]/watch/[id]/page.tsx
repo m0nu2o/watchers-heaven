@@ -491,23 +491,25 @@ export default function WatchPage() {
 
           if (res.ok) {
             const data = await res.json();
-            const rawList: any[] = Array.isArray(data?.streams)
+            const rawList: any[] = Array.isArray(data?.sources)
+              ? data.sources
+              : Array.isArray(data?.streams)
               ? data.streams
               : Array.isArray(data?.embedUrls)
               ? data.embedUrls
               : data?.primaryUrl
-              ? [{ url: data.primaryUrl, label: 'NextGen HD', type: 'hls' }]
+              ? [{ url: data.primaryUrl, label: 'NextGen HD', type: data.isHls ? 'hls' : 'embed' }]
               : [];
-            const streams = rawList.filter((s: any) => s?.url);
-            if (streams.length > 0) {
-              const mapped: DirectStreamOption[] = streams.map((s: any, idx: number) => ({
+            const hlsStreams = rawList.filter((s: any) => s?.url && (s.type === 'hls' || s.type === 'mp4' || (data?.isHls && s.url === data.primaryUrl)));
+            if (data?.isHls && hlsStreams.length > 0) {
+              const mapped: DirectStreamOption[] = hlsStreams.map((s: any, idx: number) => ({
                 id: `nextgen-${idx}`,
                 url: s.url,
                 streamType: s.type === 'mp4' ? 'mp4' : 'hls',
                 language: s.language || (isDub ? 'English' : 'Japanese'),
                 langKey: isDub ? 'dub-en' : 'sub',
                 nativeLabel: isDub ? 'English' : '日本語',
-                label: s.label || s.server || `NextGen HD ${idx + 1}`,
+                label: s.label || s.serverName || `NextGen HD ${idx + 1}`,
                 flag: isDub ? '🇺🇸' : '🇯🇵',
               }));
               const subs: BakaSubtitleTrack[] = Array.isArray(data?.subtitles)
@@ -528,6 +530,21 @@ export default function WatchPage() {
               setPlaybackMode('direct');
               setDiscoveringAudio(false);
               ProviderTelemetry.recordSuccess('nextgen-anime', 400);
+              return;
+            }
+            // If direct HLS wasn't extracted, play shielded embed cleanly in EmbedStage
+            if (data?.primaryUrl) {
+              setVerifiedServerIds((prev) => {
+                const next = new Set(prev ? Array.from(prev) : []);
+                next.add('nextgen-anime');
+                return next;
+              });
+              setDirectStreams([]);
+              setActiveDirectStream(null);
+              setEmbedUrl(data.primaryUrl);
+              setPlaybackMode('embed');
+              setDiscoveringAudio(false);
+              ProviderTelemetry.recordSuccess('nextgen-anime', 500);
               return;
             }
           }
@@ -635,6 +652,7 @@ export default function WatchPage() {
           });
           if (seq !== resolveSeqRef.current) return;
 
+          let resolvedNovaEmbed: string | null = null;
           if (res.ok) {
             const data = await res.json();
             if (data?.status === 'ok' && data?.playback?.kind === 'native' && data?.playback?.url) {
@@ -660,12 +678,15 @@ export default function WatchPage() {
               ProviderTelemetry.recordSuccess(activeServerId, 600);
               return;
             }
+            if (data?.status === 'ok' && data?.playback?.kind === 'embed' && data?.playback?.embedUrl) {
+              resolvedNovaEmbed = data.playback.embedUrl;
+            }
           }
 
-          // If direct native HLS is not available from NovaAPI, fallback to shielded Nova embed player
+          // Fallback to shielded Nova green player embed
           setDirectStreams([]);
           setActiveDirectStream(null);
-          setEmbedUrl(ProviderRegistry.resolvePlaybackUrl(activeServerId, config));
+          setEmbedUrl(resolvedNovaEmbed || ProviderRegistry.resolvePlaybackUrl(activeServerId, config));
           setPlaybackMode('embed');
           setDiscoveringAudio(false);
           return;

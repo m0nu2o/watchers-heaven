@@ -477,37 +477,54 @@ export async function resolveStreamingSources({
     // 0. Auto-discover AniList ID if only TMDB ID or title is provided
     if ((!resolvedAnimeId || Number(resolvedAnimeId) <= 0) && (title || tmdbId)) {
       try {
-        let searchTitle = title;
-        const apiKey = process.env.TMDB_API_KEY || '493425cbd908e787bf8746644c42bf66';
-        if (!searchTitle && tmdbId && apiKey) {
-          const tmdbRes = await fetchJson(
+        // Fast path: api.ani.zip mappings by themoviedb_id (reliable on Cloudflare Workers)
+        if (tmdbId) {
+          const aniZipRes = await fetchJson(
             fetch,
-            `https://api.tmdb.org/3/tv/${tmdbId}?api_key=${apiKey}`,
+            `https://api.ani.zip/mappings?themoviedb_id=${encodeURIComponent(String(tmdbId))}`,
             {},
-            2500,
+            2200,
             resolutionDeadline.signal
           ).catch(() => null);
-          if (tmdbRes) searchTitle = tmdbRes.name || tmdbRes.original_name;
+          if (aniZipRes?.mappings?.anilist_id) {
+            resolvedAnimeId = aniZipRes.mappings.anilist_id;
+            if (!discoveredMalId && aniZipRes.mappings.mal_id) discoveredMalId = aniZipRes.mappings.mal_id;
+          }
         }
-        if (searchTitle) {
-          const alData = await fetchJson(
-            fetch,
-            'https://graphql.anilist.co',
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
-              body: JSON.stringify({
-                query: 'query ($search: String) { Media(search: $search, type: ANIME) { id idMal countryOfOrigin } }',
-                variables: { search: searchTitle },
-              }),
-            },
-            2500,
-            resolutionDeadline.signal
-          ).catch(() => null);
-          if (alData?.data?.Media?.id) {
-            resolvedAnimeId = alData.data.Media.id;
-            if (!discoveredMalId && alData.data.Media.idMal) discoveredMalId = alData.data.Media.idMal;
-            if (alData.data.Media.countryOfOrigin === 'CN') isDonghua = true;
+
+        if (!resolvedAnimeId || Number(resolvedAnimeId) <= 0) {
+          let searchTitle = title;
+          const apiKey = process.env.TMDB_API_KEY || '493425cbd908e787bf8746644c42bf66';
+          if (!searchTitle && tmdbId && apiKey) {
+            const tmdbRes = await fetchJson(
+              fetch,
+              `https://api.tmdb.org/3/tv/${tmdbId}?api_key=${apiKey}`,
+              {},
+              2500,
+              resolutionDeadline.signal
+            ).catch(() => null);
+            if (tmdbRes) searchTitle = tmdbRes.name || tmdbRes.original_name;
+          }
+          if (searchTitle) {
+            const alData = await fetchJson(
+              fetch,
+              'https://graphql.anilist.co',
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+                body: JSON.stringify({
+                  query: 'query ($search: String) { Media(search: $search, type: ANIME) { id idMal countryOfOrigin } }',
+                  variables: { search: searchTitle },
+                }),
+              },
+              2500,
+              resolutionDeadline.signal
+            ).catch(() => null);
+            if (alData?.data?.Media?.id) {
+              resolvedAnimeId = alData.data.Media.id;
+              if (!discoveredMalId && alData.data.Media.idMal) discoveredMalId = alData.data.Media.idMal;
+              if (alData.data.Media.countryOfOrigin === 'CN') isDonghua = true;
+            }
           }
         }
       } catch {}
@@ -524,15 +541,73 @@ export async function resolveStreamingSources({
         if (reanimeResult?.sources?.length) {
           const primarySource = reanimeResult.sources[0];
 
+          // Extract direct HLS (.m3u8) + subtitles from FlixCloud so BakaVideoPlayer plays natively with zero lag
+          let directM3u8Url: string | null = null;
+          let extractedSubs: any[] = [];
+          let introChapter: any = undefined;
+          let outroChapter: any = undefined;
+
+          try {
+            const flixRes = await fetchBody(
+              fetch,
+              primarySource.url,
+              {
+                headers: {
+                  'User-Agent': USER_AGENT,
+                  Referer: 'https://reanime.to/',
+                },
+              },
+              3200,
+              resolutionDeadline.signal,
+              'FlixCloud embed fetch'
+            );
+            if (flixRes.response.ok && flixRes.body) {
+              const extracted = await extractFlixcloud(flixRes.body, {
+                referer: 'https://reanime.to/',
+                signal: resolutionDeadline.signal,
+                timeoutMs: 3000,
+              });
+              if (extracted?.url) {
+                const pkParam = extracted.pk ? `&pk=${encodeURIComponent(extracted.pk)}` : '';
+                const flixHeaders = encodeURIComponent(
+                  JSON.stringify({ Referer: 'https://flixcloud.cc/', Origin: 'https://flixcloud.cc' })
+                );
+                directM3u8Url = `/api/proxy/stream?url=${encodeURIComponent(extracted.url)}&headers=${flixHeaders}${pkParam}`;
+                extractedSubs = (extracted.subtitles || []).map((sub) => ({
+                  url: `/api/proxy/stream?url=${encodeURIComponent(sub.url)}&headers=${flixHeaders}`,
+                  lang: sub.language || 'en',
+                  label: sub.language || sub.label || 'English',
+                }));
+                introChapter = extracted.intro_chapter || undefined;
+                outroChapter = extracted.outro_chapter || undefined;
+              }
+            }
+          } catch (extractErr) {
+            console.warn('[FlixCloud direct extract fallback to shielded embed]', extractErr);
+          }
+
+          // Fallback to shielded FlixCloud embed if direct extraction timed out
+          const embedShieldUrl = primarySource.url.startsWith('https://flixcloud.cc/')
+            ? `/api/embed-shield/flixcloud/${primarySource.url.slice('https://flixcloud.cc/'.length)}`
+            : primarySource.url;
+
           const payload = {
             success: true,
             provider: 'nextgen-anime',
-            primaryUrl: primarySource.url,
+            primaryUrl: directM3u8Url || embedShieldUrl,
             rawUrl: primarySource.url,
-            isHls: false,
-            sources: reanimeResult.sources,
-            subtitles: reanimeResult.subtitles || [],
-            skipTimestamps: undefined,
+            isHls: Boolean(directM3u8Url),
+            sources: reanimeResult.sources.map((s: any, idx: number) => ({
+              ...s,
+              url: idx === 0 && directM3u8Url
+                ? directM3u8Url
+                : s.url.startsWith('https://flixcloud.cc/')
+                  ? `/api/embed-shield/flixcloud/${s.url.slice('https://flixcloud.cc/'.length)}`
+                  : s.url,
+              type: idx === 0 && directM3u8Url ? 'hls' : 'embed',
+            })),
+            subtitles: extractedSubs.length > 0 ? extractedSubs : (reanimeResult.subtitles || []),
+            skipTimestamps: introChapter || outroChapter ? { intro: introChapter, outro: outroChapter } : undefined,
             hasSub: reanimeResult.hasSub,
             hasDub: reanimeResult.hasDub,
             isDonghua: false,

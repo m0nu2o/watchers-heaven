@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const episode = parseInt(searchParams.get('episode') || searchParams.get('e') || '1', 10);
   const isDub = searchParams.get('dub') === 'true' || searchParams.get('dub') === '1';
   const rawId = searchParams.get('id') || searchParams.get('animeId') || searchParams.get('tmdbId');
-  const directAnilistId = searchParams.get('anilistId');
+  const directAnilistId = searchParams.get('anilistId') || searchParams.get('alId');
 
   if (!title && !rawId && !directAnilistId) {
     return NextResponse.json(
@@ -32,9 +32,12 @@ export async function GET(request: NextRequest) {
         success: true,
         provider: 'NextGen Anime Server (FlixCloud HD-1 & HD-2)',
         primaryUrl: streamResult.primaryUrl,
+        isHls: Boolean(streamResult.isHls),
+        subtitles: streamResult.subtitles || [],
         embedUrls: (streamResult.sources || []).map((s: any) => ({
           label: s.serverName || s.label || 'NextGen HD',
           url: s.url,
+          type: s.type || 'embed',
           serverType: s.serverId || 'nextgen_hd1',
           isDub: Boolean(s.isDub),
         })),

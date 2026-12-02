@@ -7,6 +7,8 @@ const UPSTREAM_SERVERS: Record<string, string> = {
   'vidsrc-su': 'https://vidsrc.su',
   'vidsrc-pm': 'https://vidprime.top',
   smashy: 'https://embed.smashystream.com',
+  nova: 'https://wetki450sit.com',
+  flixcloud: 'https://flixcloud.cc',
   '2embed': 'https://www.2embed.cc',
   'vidsrc-buzz': 'https://vidsrc.buzz',
   'videm-buzz': 'https://videm.buzz',
@@ -295,6 +297,12 @@ function rewriteEmbedHtml(html: string, serverKey: string, targetOrigin: string,
     /<script[^>]*?(\/sbx\.js|\/lib\/aclib\.js|poringasitia|tagivi|alchemmauls|disable-devtool|whos\.amung\.us|mc\.yandex|googletagmanager|clarity\.ms|umommy|sd559908|llvpn\.com|popads|adsterra|propeller|cloud\.umami\.is|cloudflareinsights|xvp5fixtefmmgn|h1jphpfvn77fvttt)[^>]*>[\s\S]*?<\/script>/gi,
     ''
   );
+  if (serverKey === 'nova') {
+    // Strip preroll/midroll/banner ads from Nova green PlayerJS player while preserving player & audio/speed/scale settings
+    out = out.replace(/"rek":\{[\s\S]*?"pushbanner":\[\]\}/g, '"rek":{"preroll":[],"midroll":[],"starttag":[],"pushbanner":[]}');
+    out = out.replace(/https:\/\/wetki450sit\.com\//g, '/api/embed-shield/nova/');
+    out = out.replace(/https:\\\/\\\/wetki450sit\.com\\\//g, '\\/api\\/embed-shield\\/nova\\/');
+  }
   if (serverKey === 'nontongo') {
     out = out.replace(/<script>\(function\(\)\{[\s\S]*?llvpn\.com[\s\S]*?<\/script>/gi, '');
     out = out.replace(/<script>\(function\(q,w,u\)\{[\s\S]*?<\/script>/gi, '');
@@ -383,7 +391,7 @@ async function handleProxy(
       'Accept-Language': 'en-US,en;q=0.9',
     };
     if (isCoreVidzee || server !== 'vidfast') {
-      reqHeaders.Referer = upstreamBase + '/';
+      reqHeaders.Referer = server === 'flixcloud' ? 'https://reanime.to/' : upstreamBase + '/';
       if (isCoreVidzee || (request.method !== 'GET' && request.method !== 'HEAD')) {
         reqHeaders.Origin = upstreamBase;
       }

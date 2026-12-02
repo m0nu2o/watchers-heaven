@@ -107,6 +107,12 @@ export const PROVIDER_ADAPTERS: ProviderAdapter[] = [
     isConfigured: () => true,
     isDirectHls: true,
     getPlaybackUrl: (cfg) => {
+      if (cfg.imdbId && cfg.imdbId.startsWith('tt')) {
+        if (cfg.season !== undefined && cfg.episode !== undefined) {
+          return `https://wetki450sit.com/play/${encodeURIComponent(cfg.imdbId)}?season=${cfg.season || 1}&episode=${cfg.episode || 1}`;
+        }
+        return `https://wetki450sit.com/play/${encodeURIComponent(cfg.imdbId)}`;
+      }
       if (cfg.season !== undefined && cfg.episode !== undefined) {
         return `/api/embed-shield/smashy/playere.php?tmdb=${cfg.tmdbId}&season=${cfg.season || 1}&episode=${cfg.episode || 1}`;
       }
@@ -233,6 +239,12 @@ export const PROVIDER_ADAPTERS: ProviderAdapter[] = [
     isHindiPriority: true,
     getPlaybackUrl: (cfg) => {
       const isTv = cfg.mediaType === 'tv' || (cfg.season !== undefined && cfg.episode !== undefined);
+      if (cfg.imdbId && cfg.imdbId.startsWith('tt')) {
+        if (isTv) {
+          return `https://wetki450sit.com/play/${encodeURIComponent(cfg.imdbId)}?season=${cfg.season || 1}&episode=${cfg.episode || 1}`;
+        }
+        return `https://wetki450sit.com/play/${encodeURIComponent(cfg.imdbId)}`;
+      }
       if (isTv) {
         return `/api/embed-shield/smashy/playere.php?tmdb=${cfg.tmdbId}&season=${cfg.season || 1}&episode=${cfg.episode || 1}`;
       }
